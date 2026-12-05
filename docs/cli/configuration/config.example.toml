@@ -294,6 +294,18 @@ llm.agents.codex.max_window_percent = 0
 # Share of Claude Code's own five-hour usage window drafting may use (0 = no limit). Claude Code runs stream their events (`--output-format stream-json`) so the rate limit it reports can be read; once the window is this full, Claude Code is skipped like one at its usage limit until the window resets.
 llm.agents.claude_code.max_window_percent = 0
 
+# The provider whose usage the campaign's manager session shares (the agent that watches, approves and steers a run). Its five-hour window is capped by llm.agents.manager_window_ceiling_percent.
+llm.agents.manager = "claude_code"
+
+# Hard ceiling on the share of its five-hour window that drafting may use on the manager's provider (llm.agents.manager), whatever its max_window_percent says (0 = no ceiling). The rest stays free for the manager session to observe and manage the run.
+llm.agents.manager_window_ceiling_percent = 80
+
+# Choose the drafting order of Codex and Claude Code from the usage windows they last reported: a provider near its weekly limit goes last, and of the others the one with the most unused share per hour before a window resets goes first, so capacity about to expire is used. false keeps the order of llm.provider and llm.fallback. A local provider keeps its place.
+llm.agents.auto_order = true
+
+# Share of its weekly usage limit from which Codex or Claude Code moves to the end of the drafting chain until its week resets (0 = never), so the other provider carries the work. The weekly share is read from the same runs as the five-hour window (llm.agents.<provider>.max_window_percent must be set for the provider to report it); a provider that reports none is not moved.
+llm.agents.weekly_guard_percent = 80
+
 # Claude Code executable (name looked up on PATH, or an absolute path); run as `claude -p` with no tools and a JSON schema.
 llm.agents.claude_code.executable = "claude"
 
@@ -497,6 +509,9 @@ resources.max_download_mb = 16384
 
 # Total extracted resource size cap; paths/symlinks/expansion checked.
 resources.max_unpacked_mb = 32768
+
+# Count the words of every deck of the collection as known, not only the purpose's deck: a word that has a card in any deck is not suggested again.
+harvest.known_in_all_decks = true
 
 # Per-subprocess memory limit on supported Linux helper processes; not external Ollama.
 helpers.memory_limit_mb = 2048

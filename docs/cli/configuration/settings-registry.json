@@ -56,7 +56,7 @@
     {
       "name": "harvest",
       "path": "settings/harvest.json",
-      "count": 1
+      "count": 2
     },
     {
       "name": "helpers",
@@ -91,7 +91,7 @@
     {
       "name": "llm",
       "path": "settings/llm.json",
-      "count": 32
+      "count": 36
     },
     {
       "name": "logging",

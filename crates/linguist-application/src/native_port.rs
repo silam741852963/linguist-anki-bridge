@@ -54,6 +54,66 @@ pub struct NativePort<'a> {
     max_asset_bytes: u64,
     verified: VerifiedNative,
     owner: Option<NativeOwner>,
+    /// `ApplyPort::share_owner`: one owner for the items of a job run.
+    sharing: bool,
+    shared: Option<(String, OwnerToken)>,
+    /// When the binding was last read from the companion; a job run reuses
+    /// it for `BINDING_TTL` instead of asking again for every item.
+    verified_at: Option<Instant>,
+    stable: StableReads,
+}
+
+/// How long a job run trusts the binding it just read. A changed session is
+/// still caught before any write: `begin` compares the binding it is given
+/// and the companion rejects an operation whose session epoch changed.
+const BINDING_TTL: Duration = Duration::from_secs(10);
+
+/// Reads that no note write changes, kept for the life of one collection
+/// session: note type by name and deck by name, asked once per apply item
+/// before (about 25 ms of AnkiConnect each, per item). A new session, or a
+/// write that could change them (anything but updating or creating a note
+/// or storing media), starts them over.
+#[derive(Default)]
+struct StableReads {
+    session: Option<Uuid>,
+    models: std::collections::BTreeMap<String, Vec<crate::model_install::ObservedModel>>,
+    decks: std::collections::BTreeMap<String, Option<crate::apply::ObservedDeck>>,
+    /// Notes read ahead in one batch: each is handed out once, never after a
+    /// write that could have changed it, and not after `PREFETCH_TTL`.
+    notes: std::collections::BTreeMap<i64, Option<ObservedNote>>,
+    notes_at: Option<Instant>,
+}
+
+/// A prefetched note older than this is read again.
+const PREFETCH_TTL: Duration = Duration::from_secs(120);
+
+impl StableReads {
+    fn for_session(&mut self, epoch: Uuid) {
+        if self.session != Some(epoch) {
+            *self = Self {
+                session: Some(epoch),
+                ..Self::default()
+            };
+        }
+    }
+
+    fn take_prefetched(&mut self, note_id: i64) -> Option<Option<ObservedNote>> {
+        if self.notes_at.is_some_and(|at| at.elapsed() > PREFETCH_TTL) {
+            self.notes.clear();
+            self.notes_at = None;
+        }
+        self.notes.remove(&note_id)
+    }
+
+    fn before_write(&mut self, variant: &str) {
+        if !matches!(variant, "update_note" | "create_note" | "store_media") {
+            let session = self.session;
+            *self = Self {
+                session,
+                ..Self::default()
+            };
+        }
+    }
 }
 
 fn rejected(error: String) -> PortFailure {
@@ -102,8 +162,15 @@ impl<'a> NativePort<'a> {
             state_root: state_root.to_owned(),
             deadlines,
             max_asset_bytes,
+            stable: StableReads {
+                session: Some(verified.session_epoch),
+                ..StableReads::default()
+            },
             verified,
             owner: None,
+            sharing: false,
+            shared: None,
+            verified_at: None,
         })
     }
 
@@ -122,6 +189,8 @@ impl<'a> NativePort<'a> {
 
     pub fn refresh(&mut self) -> Result<CollectionBinding> {
         self.verified = self.client.native_verified()?;
+        self.verified_at = Some(Instant::now());
+        self.stable.for_session(self.verified.session_epoch);
         Ok(self.binding())
     }
 
@@ -239,6 +308,14 @@ impl<'a> NativePort<'a> {
         // A note write finishes in tens of milliseconds: poll soon, then back
         // off to the configured interval for long effects such as exports.
         let mut wait = Duration::from_millis(10).min(self.deadlines.poll);
+        // A companion row stays `running` when Anki quits under it (WP-24:
+        // Anki restarted six minutes into a checkpoint export, and the poll
+        // waited out the 30-minute export deadline on a worker that was
+        // gone). Anki's collection session is looked at every twenty poll
+        // intervals: a new session epoch means the worker ended with the old
+        // one, so the outcome is reported unknown at once.
+        let session_check = self.deadlines.poll * 20;
+        let mut session_checked = Instant::now();
         while matches!(
             status.state,
             NativeOperationState::Queued | NativeOperationState::Running
@@ -252,6 +329,18 @@ impl<'a> NativePort<'a> {
             }
             std::thread::sleep(wait);
             wait = (wait * 2).min(self.deadlines.poll);
+            if session_checked.elapsed() >= session_check {
+                session_checked = Instant::now();
+                if let Ok(now) = self.client.native_verified()
+                    && now.session_epoch != session_epoch
+                {
+                    return Err(PortFailure::Unknown(format!(
+                        "ANKI_NATIVE_SESSION_ENDED: operation {operation_id} was {:?} when \
+                         Anki's collection session {session_epoch} ended (now {})",
+                        status.state, now.session_epoch
+                    )));
+                }
+            }
             status = match self.client.native_observe(lineage_id, operation_id) {
                 Ok(NativeObservation::Present(status)) => status,
                 Ok(NativeObservation::Absent) => {
@@ -304,6 +393,13 @@ fn native_status(status: &linguist_anki::native::NativeOperationStatus) -> Nativ
 
 impl ApplyPort for NativePort<'_> {
     fn execution_binding(&mut self) -> Result<CollectionBinding> {
+        if self.sharing
+            && self
+                .verified_at
+                .is_some_and(|at| at.elapsed() < BINDING_TTL)
+        {
+            return Ok(self.binding());
+        }
         self.refresh()
     }
     fn mutation_variants(&mut self) -> Result<Vec<String>> {
@@ -325,13 +421,45 @@ impl ApplyPort for NativePort<'_> {
         if binding != &self.binding() {
             return Err("ANKI_NATIVE_BINDING_STALE: refresh the execution binding first".into());
         }
+        if self.sharing
+            && let Some((approval, token)) = &self.shared
+            && approval == approval_digest
+        {
+            return Ok(token.clone());
+        }
         let owner = self.owner_for(binding, approval_digest)?;
-        Ok(OwnerToken {
+        let token = OwnerToken {
             token: owner.owner_token,
             fence: owner.fence,
-        })
+        };
+        if self.sharing {
+            self.shared = Some((approval_digest.to_owned(), token.clone()));
+        }
+        Ok(token)
+    }
+    fn share_owner(&mut self, on: bool) {
+        self.sharing = on;
+        self.verified_at = None;
+        if !on && let Some((_, token)) = self.shared.take() {
+            let _ = self.client.native_end(token.token, token.fence);
+            if self
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.owner_token == token.token)
+            {
+                self.owner = None;
+            }
+        }
     }
     fn end(&mut self, owner: &OwnerToken) -> Result<()> {
+        if self.sharing
+            && self
+                .shared
+                .as_ref()
+                .is_some_and(|(_, held)| held.token == owner.token)
+        {
+            return Ok(());
+        }
         self.client.native_end(owner.token, owner.fence)?;
         if self
             .owner
@@ -342,7 +470,26 @@ impl ApplyPort for NativePort<'_> {
         }
         Ok(())
     }
+    fn prefetch_notes(&mut self, note_ids: &[i64]) {
+        let ids: Vec<i64> = note_ids.iter().copied().take(200).collect();
+        // An older add-on refuses the `notes` kind: reads stay one by one.
+        let Ok(value) = self.inspect("notes", json!({"note_ids": ids})) else {
+            return;
+        };
+        let Ok(read) = decode::<Vec<Option<ObservedNote>>>(value, "ANKI_NATIVE_NOTE_INVALID")
+        else {
+            return;
+        };
+        if read.len() != ids.len() {
+            return;
+        }
+        self.stable.notes = ids.into_iter().zip(read).collect();
+        self.stable.notes_at = Some(Instant::now());
+    }
     fn note(&mut self, note_id: i64) -> Result<Option<ObservedNote>> {
+        if let Some(known) = self.stable.take_prefetched(note_id) {
+            return Ok(known);
+        }
         decode(
             self.inspect("note", json!({"note_id": note_id}))?,
             "ANKI_NATIVE_NOTE_INVALID",
@@ -355,16 +502,26 @@ impl ApplyPort for NativePort<'_> {
         )
     }
     fn models_named(&mut self, name: &str) -> Result<Vec<ObservedModel>> {
-        decode(
+        if let Some(known) = self.stable.models.get(name) {
+            return Ok(known.clone());
+        }
+        let read: Vec<ObservedModel> = decode(
             self.inspect("models_named", json!({"name": name}))?,
             "ANKI_NATIVE_MODEL_INVALID",
-        )
+        )?;
+        self.stable.models.insert(name.to_owned(), read.clone());
+        Ok(read)
     }
     fn deck(&mut self, name: &str) -> Result<Option<ObservedDeck>> {
-        decode(
+        if let Some(known) = self.stable.decks.get(name) {
+            return Ok(known.clone());
+        }
+        let read: Option<ObservedDeck> = decode(
             self.inspect("deck", json!({"name": name}))?,
             "ANKI_NATIVE_DECK_INVALID",
-        )
+        )?;
+        self.stable.decks.insert(name.to_owned(), read.clone());
+        Ok(read)
     }
     fn media(&mut self, filename: &str) -> Result<Option<ObservedMedia>> {
         decode(
@@ -396,6 +553,7 @@ impl ApplyPort for NativePort<'_> {
         &mut self,
         request: &MutationRequest,
     ) -> std::result::Result<NativeStatus, PortFailure> {
+        self.stable.before_write(request.effect.variant());
         let owner = match &self.owner {
             Some(owner)
                 if owner.owner_token == request.owner.token
@@ -420,7 +578,7 @@ impl ApplyPort for NativePort<'_> {
                 "APPLY_PAYLOAD_DIGEST_MISMATCH".into(),
             ));
         }
-        let status = self.submit(
+        let submitted = self.submit(
             request.binding.lineage_id,
             request.operation_id,
             request.binding.session_epoch,
@@ -429,7 +587,20 @@ impl ApplyPort for NativePort<'_> {
             request.effect.variant(),
             &payload,
             self.deadlines.operation,
-        )?;
+        );
+        let status = match submitted {
+            Ok(status) => status,
+            Err(failure) => {
+                // A failed or unknown write ends the shared owner: the next
+                // item begins a fresh one rather than trusting this one.
+                if self.sharing && self.shared.is_some() {
+                    self.share_owner(false);
+                    self.sharing = true;
+                }
+                self.verified_at = None;
+                return Err(failure);
+            }
+        };
         if status.payload_digest != request.payload_digest {
             return Err(PortFailure::Unknown(
                 "ANKI_NATIVE_PAYLOAD_CONFLICT: ledger row holds another payload".into(),
@@ -568,6 +739,8 @@ impl ModelPort for NativePort<'_> {
         &mut self,
         request: &ModelInstallRequest,
     ) -> std::result::Result<i64, PortFailure> {
+        // This write changes what a model-by-name read returns.
+        self.stable.before_write("install_model");
         let binding = self.refresh().map_err(PortFailure::Rejected)?;
         if !crate::apply::same_collection(&binding, &request.binding) {
             return Err(PortFailure::Rejected(
@@ -615,6 +788,8 @@ impl ModelPort for NativePort<'_> {
         &mut self,
         request: &ModelUpdateRequest,
     ) -> std::result::Result<i64, PortFailure> {
+        // This write changes what a model-by-name read returns.
+        self.stable.before_write("update_model");
         let binding = self.refresh().map_err(PortFailure::Rejected)?;
         if !crate::apply::same_collection(&binding, &request.binding) {
             return Err(PortFailure::Rejected(
@@ -686,5 +861,83 @@ impl ModelPort for NativePort<'_> {
                 )),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod stable_read_tests {
+    use super::StableReads;
+    use uuid::Uuid;
+
+    fn filled(session: Uuid) -> StableReads {
+        let mut reads = StableReads::default();
+        reads.for_session(session);
+        reads.decks.insert("Japanese".into(), None);
+        reads
+    }
+
+    #[test]
+    fn note_writes_keep_the_reads_and_anything_else_clears_them() {
+        let session = Uuid::new_v4();
+        for variant in ["update_note", "create_note", "store_media"] {
+            let mut reads = filled(session);
+            reads.before_write(variant);
+            assert_eq!(reads.decks.len(), 1, "{variant}");
+        }
+        for variant in [
+            "install_model",
+            "update_model",
+            "restore_note",
+            "delete_merged_note",
+            "recreate_deleted_note",
+            "delete_unstudied_created_note",
+            "something_new",
+        ] {
+            let mut reads = filled(session);
+            reads.before_write(variant);
+            assert!(reads.decks.is_empty(), "{variant}");
+            assert_eq!(reads.session, Some(session));
+        }
+    }
+
+    #[test]
+    fn a_prefetched_note_is_handed_out_once() {
+        let mut reads = filled(Uuid::new_v4());
+        reads.notes.insert(7, None);
+        reads.notes_at = Some(std::time::Instant::now());
+        assert_eq!(reads.take_prefetched(7), Some(None));
+        assert_eq!(reads.take_prefetched(7), None, "a second read goes live");
+        assert_eq!(reads.take_prefetched(8), None, "never prefetched");
+    }
+
+    #[test]
+    fn a_prefetched_note_survives_note_writes_but_not_other_writes() {
+        let session = Uuid::new_v4();
+        let mut reads = filled(session);
+        reads.notes.insert(7, None);
+        reads.notes_at = Some(std::time::Instant::now());
+        reads.before_write("update_note");
+        assert_eq!(reads.notes.len(), 1);
+        reads.before_write("restore_note");
+        assert!(reads.notes.is_empty());
+    }
+
+    #[test]
+    fn a_stale_prefetch_is_read_again() {
+        let mut reads = filled(Uuid::new_v4());
+        reads.notes.insert(7, None);
+        reads.notes_at = std::time::Instant::now()
+            .checked_sub(super::PREFETCH_TTL + std::time::Duration::from_secs(1));
+        assert_eq!(reads.take_prefetched(7), None);
+        assert!(reads.notes.is_empty());
+    }
+
+    #[test]
+    fn a_new_session_starts_the_reads_over() {
+        let mut reads = filled(Uuid::new_v4());
+        reads.for_session(reads.session.unwrap());
+        assert_eq!(reads.decks.len(), 1);
+        reads.for_session(Uuid::new_v4());
+        assert!(reads.decks.is_empty());
     }
 }

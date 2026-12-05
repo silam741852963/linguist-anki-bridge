@@ -437,3 +437,131 @@ fn a_transient_status_failure_is_retried_until_the_deadline() {
     assert_eq!(port.mutate(&request).unwrap(), NativeStatus::Verified);
     assert!(*polls.lock().unwrap() >= 2, "the dropped poll was retried");
 }
+
+/// WP-24: Anki restarted under a running checkpoint export; the row stayed
+/// `running`, and the poll waited out the whole export deadline.
+#[test]
+fn a_new_collection_session_ends_the_poll_of_a_running_operation() {
+    let mutated = Arc::new(Mutex::new(false));
+    let flag = mutated.clone();
+    let companion = Companion::start(Box::new(move |action, params| match action {
+        "labCapabilities" => {
+            let mut manifest = manifest("25.09.2", true);
+            if *flag.lock().unwrap() {
+                manifest["collection_session"]["session_epoch"] =
+                    json!("7f6cfa2f-2224-4710-b8d2-5741f763c8f8");
+            }
+            ok(manifest)
+        }
+        "labBegin" => ok(
+            json!({"owner_token": "11111111-1111-4111-8111-111111111111",
+                                "fence": 5, "staging_dir": "/nonexistent"}),
+        ),
+        "labMutate" | "labOperationStatus" => {
+            *flag.lock().unwrap() = true;
+            let operation = params["operation_id"].as_str().unwrap();
+            let mut reply = status(
+                operation,
+                "running",
+                Value::Null,
+                Value::Null,
+                "delete_unstudied_created_note",
+            );
+            reply["payload_digest"] = json!("a".repeat(64));
+            ok(reply)
+        }
+        "labEnd" => ok(json!(true)),
+        other => panic!("unexpected {other}"),
+    }));
+    let client = client(&companion.endpoint);
+    let mut port =
+        NativePort::connect(&client, &std::env::temp_dir(), deadlines(20_000), 1 << 20).unwrap();
+    let binding = port.execution_binding().unwrap();
+    let owner = port
+        .begin(&binding, &format!("lab-jcs-v1:plan:{}", "b".repeat(64)))
+        .unwrap();
+    let request = delete_request(Uuid::new_v4(), &owner, &port);
+    let started = std::time::Instant::now();
+    let outcome = format!("{:?}", port.mutate(&request));
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "ended long before the 20 s deadline"
+    );
+    assert!(outcome.contains("ANKI_NATIVE_SESSION_ENDED"), "{outcome}");
+}
+
+#[test]
+fn a_shared_owner_begins_once_and_a_batched_read_answers_later_reads() {
+    let companion = Companion::start(Box::new(move |action, params| match action {
+        "labCapabilities" => ok(manifest("25.09.2", true)),
+        "labBegin" => ok(
+            json!({"owner_token": "11111111-1111-4111-8111-111111111111",
+                                "fence": 3, "staging_dir": "/nonexistent"}),
+        ),
+        "labEnd" => ok(json!(true)),
+        "labInspect" => match params["kind"].as_str().unwrap() {
+            "notes" => ok(json!([null, null])),
+            "note" => ok(Value::Null),
+            other => panic!("unexpected inspect {other}"),
+        },
+        other => panic!("unexpected {other}"),
+    }));
+    let client = client(&companion.endpoint);
+    let mut port =
+        NativePort::connect(&client, &std::env::temp_dir(), deadlines(400), 1 << 20).unwrap();
+    let binding = port.execution_binding().unwrap();
+    let approval = format!("lab-jcs-v1:plan:{}", "b".repeat(64));
+    let count = |name: &str| companion.actions().iter().filter(|a| *a == name).count();
+
+    // Without sharing every item takes its own owner and releases it.
+    let first = port.begin(&binding, &approval).unwrap();
+    port.end(&first).unwrap();
+    port.begin(&binding, &approval).unwrap();
+    assert_eq!((count("labBegin"), count("labEnd")), (2, 1));
+
+    // Shared: one begin, `end` keeps it, turning sharing off releases it once.
+    port.share_owner(true);
+    let owner = port.begin(&binding, &approval).unwrap();
+    assert_eq!(count("labBegin"), 3);
+    assert_eq!(port.begin(&binding, &approval).unwrap(), owner);
+    port.end(&owner).unwrap();
+    port.end(&owner).unwrap();
+    assert_eq!((count("labBegin"), count("labEnd")), (3, 1));
+    // Another approval never reuses it.
+    port.begin(&binding, &format!("lab-jcs-v1:plan:{}", "c".repeat(64)))
+        .unwrap();
+    assert_eq!(count("labBegin"), 4);
+    port.share_owner(false);
+    assert_eq!(count("labEnd"), 2);
+
+    // While sharing, the binding is read once and reused; after sharing it is
+    // asked for again.
+    port.share_owner(true);
+    let asked = count("labCapabilities");
+    port.execution_binding().unwrap();
+    let after_first = count("labCapabilities");
+    port.execution_binding().unwrap();
+    port.execution_binding().unwrap();
+    assert_eq!(
+        count("labCapabilities"),
+        after_first,
+        "reused within the run"
+    );
+    assert!(after_first <= asked + 1);
+    port.share_owner(false);
+    port.execution_binding().unwrap();
+    assert_eq!(
+        count("labCapabilities"),
+        after_first + 1,
+        "fresh after the run"
+    );
+
+    // A batched read answers each note once; the next read goes live.
+    port.prefetch_notes(&[5, 6]);
+    assert_eq!(count("labInspect"), 1);
+    assert!(port.note(5).unwrap().is_none());
+    assert!(port.note(6).unwrap().is_none());
+    assert_eq!(count("labInspect"), 1, "both answered from the batch");
+    assert!(port.note(5).unwrap().is_none());
+    assert_eq!(count("labInspect"), 2, "a second read is live");
+}

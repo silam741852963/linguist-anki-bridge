@@ -252,7 +252,16 @@ pub trait ApplyPort {
     fn mutation_variants(&mut self) -> Result<Vec<String>>;
     fn begin(&mut self, binding: &CollectionBinding, approval_digest: &str) -> Result<OwnerToken>;
     fn end(&mut self, owner: &OwnerToken) -> Result<()>;
+    /// While on, `begin` for the same approval and binding hands out the
+    /// owner the previous `begin` made, and `end` keeps it; turning it off
+    /// releases it. Off by default: one owner per call.
+    fn share_owner(&mut self, _on: bool) {}
     fn note(&mut self, note_id: i64) -> Result<Option<ObservedNote>>;
+    /// Reads these notes in one round trip so the next `note` call for each
+    /// is answered without another one. A hint only: the default does
+    /// nothing, a failure is ignored, and every note is still read at most
+    /// once from the hint and observed live otherwise.
+    fn prefetch_notes(&mut self, _note_ids: &[i64]) {}
     fn notes_tagged(&mut self, tag: &str) -> Result<Vec<ObservedNote>>;
     fn models_named(&mut self, name: &str) -> Result<Vec<ObservedModel>>;
     fn deck(&mut self, name: &str) -> Result<Option<ObservedDeck>>;
@@ -645,6 +654,91 @@ pub(crate) struct Slot {
     pub role: Role,
 }
 
+/// What a plan revision costs to load and check, kept for the next item of
+/// the same job run. A revision never changes, so its parsed body, approval
+/// digest and validation evidence are functions of its identity; the memo
+/// holds one revision for at most `PLAN_MEMO_SECONDS`, and the newest-revision
+/// and approval checks below still run for every item.
+struct PlanMemo {
+    key: (Uuid, u32),
+    at: std::time::Instant,
+    plan: PlanRevision,
+    approval_digest: Option<String>,
+    evidence: Option<linguist_core::plan_validation::ValidationEvidence>,
+}
+
+const PLAN_MEMO_SECONDS: u64 = 60;
+
+thread_local! {
+    static PLAN_MEMO: std::cell::RefCell<Option<PlanMemo>> = const { std::cell::RefCell::new(None) };
+}
+
+fn memo_plan(store: &Store, plan_id: Uuid, revision: u32) -> Result<PlanRevision> {
+    let hit = PLAN_MEMO.with(|memo| {
+        memo.borrow()
+            .as_ref()
+            .filter(|m| {
+                m.key == (plan_id, revision) && m.at.elapsed().as_secs() < PLAN_MEMO_SECONDS
+            })
+            .map(|m| m.plan.clone())
+    });
+    if let Some(plan) = hit {
+        return Ok(plan);
+    }
+    let plan = store.revision(plan_id, revision)?;
+    PLAN_MEMO.with(|memo| {
+        *memo.borrow_mut() = Some(PlanMemo {
+            key: (plan_id, revision),
+            at: std::time::Instant::now(),
+            plan: plan.clone(),
+            approval_digest: None,
+            evidence: None,
+        });
+    });
+    Ok(plan)
+}
+
+fn memo_approval_digest(plan: &PlanRevision, key: (Uuid, u32)) -> Result<String> {
+    let known = PLAN_MEMO.with(|memo| {
+        memo.borrow()
+            .as_ref()
+            .filter(|m| m.key == key)
+            .and_then(|m| m.approval_digest.clone())
+    });
+    if let Some(digest) = known {
+        return Ok(digest);
+    }
+    let digest = plan.approval_digest().map_err(|e| e.to_string())?;
+    PLAN_MEMO.with(|memo| {
+        if let Some(m) = memo.borrow_mut().as_mut().filter(|m| m.key == key) {
+            m.approval_digest = Some(digest.clone());
+        }
+    });
+    Ok(digest)
+}
+
+fn memo_evidence(
+    plan: &PlanRevision,
+    key: (Uuid, u32),
+) -> Result<linguist_core::plan_validation::ValidationEvidence> {
+    let known = PLAN_MEMO.with(|memo| {
+        memo.borrow()
+            .as_ref()
+            .filter(|m| m.key == key)
+            .and_then(|m| m.evidence.clone())
+    });
+    if let Some(evidence) = known {
+        return Ok(evidence);
+    }
+    let evidence = linguist_core::plan_validation::inspect(plan).map_err(|e| e.to_string())?;
+    PLAN_MEMO.with(|memo| {
+        if let Some(m) = memo.borrow_mut().as_mut().filter(|m| m.key == key) {
+            m.evidence = Some(evidence.clone());
+        }
+    });
+    Ok(evidence)
+}
+
 pub(crate) fn authorize_role(
     store: &Store,
     plan_id: Uuid,
@@ -654,11 +748,11 @@ pub(crate) fn authorize_role(
     approval_id: Uuid,
     role: Role,
 ) -> Result<AuthorizedItem> {
-    let plan = store.revision(plan_id, revision)?;
+    let plan = memo_plan(store, plan_id, revision)?;
     if store.latest_revision(plan_id)? != revision {
         return Err("APPLY_REVISION_STALE: a newer plan revision exists".into());
     }
-    let approval_digest = plan.approval_digest().map_err(|e| e.to_string())?;
+    let approval_digest = memo_approval_digest(&plan, (plan_id, revision))?;
     if approval_digest != digest {
         return Err("APPLY_DIGEST_MISMATCH".into());
     }
@@ -670,7 +764,7 @@ pub(crate) fn authorize_role(
     {
         return Err("APPLY_APPROVAL_MISMATCH: approval does not cover this exact item".into());
     }
-    let evidence = linguist_core::plan_validation::inspect(&plan).map_err(|e| e.to_string())?;
+    let evidence = memo_evidence(&plan, (plan_id, revision))?;
     if !evidence
         .items
         .iter()
@@ -1306,6 +1400,27 @@ fn create_envelope(
 
 /// Archive the exact bytes of media the original fields reference, when the
 /// native port can read them and they match the collection's recorded hash.
+/// Opt-in stage timing for one apply: with `LINGUIST_APPLY_TRACE=FILE` set,
+/// every stage appends one JSON line (`operation`, `stage`, `ms`, `count`) to
+/// FILE. Unset, it costs one environment lookup per stage and writes nothing.
+pub fn trace_stage(operation: Uuid, stage: &str, started: std::time::Instant, count: usize) {
+    use std::io::Write;
+    let Some(path) = std::env::var_os("LINGUIST_APPLY_TRACE") else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(
+            file,
+            "{{\"operation\":\"{operation}\",\"stage\":\"{stage}\",\"ms\":{},\"count\":{count}}}",
+            started.elapsed().as_millis()
+        );
+    }
+}
+
 fn archive_source_media(
     store: &mut Store,
     port: &mut dyn ApplyPort,
@@ -1322,7 +1437,10 @@ fn archive_source_media(
         .into_iter()
         .map(|reference| reference.filename)
         .collect();
+    let started = std::time::Instant::now();
     let mut out = Vec::new();
+    let mut archived_bytes = 0usize;
+    let referenced = names.len();
     for name in names {
         let Ok(Some(observed)) = port.media(&name) else {
             continue;
@@ -1338,6 +1456,7 @@ fn archive_source_media(
         let Ok(digest) = store.publish_asset(&bytes, max_bytes) else {
             continue;
         };
+        archived_bytes += bytes.len();
         out.push(linguist_core::records::MediaAsset {
             digest,
             filename: name,
@@ -1351,6 +1470,8 @@ fn archive_source_media(
             license: None,
         });
     }
+    trace_stage(source_id, "archive_media_files", started, referenced);
+    trace_stage(source_id, "archive_media_bytes", started, archived_bytes);
     out
 }
 
@@ -1584,6 +1705,7 @@ fn check_live(
     request: &ApplyRequest,
     role: Role,
 ) -> Result<(AuthorizedItem, CollectionBinding, Preflight)> {
+    let stage = std::time::Instant::now();
     let item = authorize_role(
         store,
         request.plan_id,
@@ -1594,11 +1716,14 @@ fn check_live(
         role,
     )?;
     prior_attempts(store, request.plan_id, request.item_id)?;
+    trace_stage(request.item_id, "check_authorize", stage, 0);
     let approved =
         item.plan.binding.clone().ok_or(
             "APPLY_BINDING_WEAK: the plan has no collection binding; preparation/export only",
         )?;
+    let stage = std::time::Instant::now();
     let current = port.execution_binding()?;
+    trace_stage(request.item_id, "check_binding", stage, 0);
     if !same_collection(&approved, &current) {
         return Err("APPLY_IDENTITY_MISMATCH: profile, path, bridge or lineage changed".into());
     }
@@ -1607,7 +1732,9 @@ fn check_live(
             "APPLY_REMOTE_MUTATION_UNAVAILABLE: managed writes require a loopback bridge".into(),
         );
     }
+    let stage = std::time::Instant::now();
     let pre = preflight(store, port, &item, request, role)?;
+    trace_stage(request.item_id, "check_preflight", stage, 0);
     Ok((item, current, pre))
 }
 
@@ -1627,6 +1754,7 @@ pub(crate) fn check_item(
         ),
         None => (vec![], vec![], vec![]),
     };
+    let stage = std::time::Instant::now();
     let authorization: CheckpointAuthorization = require_checkpoint(
         store,
         request.checkpoint_id,
@@ -1648,6 +1776,7 @@ pub(crate) fn check_item(
             max_package_bytes: request.max_package_bytes,
         },
     )?;
+    trace_stage(request.item_id, "check_checkpoint", stage, 0);
     Ok(Checked {
         item,
         current,
@@ -1667,12 +1796,14 @@ pub(crate) fn apply_item_with(
         return Err("APPLY_FLAG_REQUIRED: the current invocation must pass --apply".into());
     }
     store.validate_lease(lease)?;
+    let stage = std::time::Instant::now();
     let Checked {
         item,
         current,
         pre,
         authorization,
     } = check_item(store, port, request, slot.role)?;
+    trace_stage(slot.operation, "check_item", stage, 0);
     let checkpoint_digest = store.checkpoint(request.checkpoint_id)?.receipt.checksum;
     let operation = slot.operation;
     let main_step = slot.main_step;
@@ -1774,6 +1905,7 @@ pub(crate) fn apply_item_with(
         checkpoint: serde_json::to_value(&authorization).map_err(|e| e.to_string())?,
         reused_media: pre.reused_media.clone(),
     };
+    let stage = std::time::Instant::now();
     store.publish_apply_operation(&ApplyOperationRecord {
         operation_id: operation,
         plan_id: request.plan_id,
@@ -1783,6 +1915,8 @@ pub(crate) fn apply_item_with(
         created_ms: request.now_ms,
         intent: serde_json::to_value(&intent).map_err(|e| e.to_string())?,
     })?;
+    trace_stage(operation, "publish_intent", stage, intent.steps.len());
+    let stage = std::time::Instant::now();
     let snapshot = fresh_snapshot(
         store,
         port,
@@ -1792,6 +1926,7 @@ pub(crate) fn apply_item_with(
         pre.migration.as_ref(),
         request.now_ms,
     )?;
+    trace_stage(operation, "snapshot", stage, 0);
     let journal = OperationJournal {
         id: operation,
         group_id: request.group_id,
@@ -1815,6 +1950,7 @@ pub(crate) fn apply_item_with(
             .collect(),
         issues: vec![],
     };
+    let stage = std::time::Instant::now();
     let version = store.append_journal(&journal, None)?;
     let mut journal = Journal {
         store,
@@ -1822,6 +1958,8 @@ pub(crate) fn apply_item_with(
         recovery: reconcile_command(operation),
     };
     journal.advance(|j| j.state = OperationState::Preflight)?;
+    trace_stage(operation, "journal_open", stage, 0);
+    let stage = std::time::Instant::now();
     let owner = match port.begin(&current, &item.approval_digest) {
         Ok(owner) => owner,
         Err(code) => {
@@ -1834,6 +1972,7 @@ pub(crate) fn apply_item_with(
         }
     };
     journal.advance(|j| j.state = OperationState::Checkpointed)?;
+    trace_stage(operation, "begin_owner", stage, 0);
     let context = Context::for_apply(
         &intent,
         current,
@@ -1841,7 +1980,10 @@ pub(crate) fn apply_item_with(
         owner.clone(),
         operation,
     );
+    let stage = std::time::Instant::now();
     let result = drive(&mut journal, port, &context);
+    trace_stage(operation, "drive_steps", stage, intent.steps.len());
+    let stage = std::time::Instant::now();
     let outcome = finish(
         &mut journal,
         port,
@@ -1850,8 +1992,11 @@ pub(crate) fn apply_item_with(
         result,
         request.item_id,
     )?;
+    trace_stage(operation, "finish", stage, 0);
     // Release the native owner only after durable accounting.
+    let stage = std::time::Instant::now();
     let _ = port.end(&owner);
+    trace_stage(operation, "end_owner", stage, 0);
     Ok(outcome)
 }
 
@@ -2322,6 +2467,34 @@ fn finish(
         issues: j.issues.clone(),
         next_command: unresolved.then(|| reconcile_command(j.id)),
     })
+}
+
+/// Prefetches the source notes of the items a job is about to apply: one plan
+/// load and one batched read instead of one read per item. Nothing here is
+/// required for correctness; every later read still checks its own
+/// precondition digest.
+pub(crate) fn prefetch_sources(
+    store: &Store,
+    port: &mut dyn ApplyPort,
+    plan_id: Uuid,
+    revision: u32,
+    item_ids: &[Uuid],
+) {
+    if item_ids.len() < 2 {
+        return;
+    }
+    let Ok(plan) = store.revision(plan_id, revision) else {
+        return;
+    };
+    let ids: Vec<i64> = plan
+        .documents
+        .iter()
+        .filter(|document| item_ids.contains(&document.id))
+        .filter_map(|document| source_note(document).ok().flatten().map(|(_, id)| id))
+        .collect();
+    if ids.len() > 1 {
+        port.prefetch_notes(&ids);
+    }
 }
 
 /// ALG-APPLY over several items. An identity, shared-model or local

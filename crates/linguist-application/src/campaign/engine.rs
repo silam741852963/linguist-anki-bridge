@@ -124,9 +124,43 @@ struct Shared {
     waiting: Mutex<BTreeMap<u32, String>>,
     /// Per lane: found nothing to do since the last move on any lane.
     idle: Mutex<Vec<bool>>,
+    /// Per lane: not run by this tick (counts as idle).
+    absent: Vec<bool>,
+}
+
+/// Which lanes one tick runs. Drafting and writing may run as two processes
+/// (`--lanes draft` and `--lanes write`), each holding its own lease, so a
+/// long drafting step or a restart of the drafting tick never delays what is
+/// approved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lanes {
+    #[default]
+    All,
+    Draft,
+    Write,
+}
+
+impl Lanes {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        match text {
+            "all" => Ok(Self::All),
+            "draft" => Ok(Self::Draft),
+            "write" => Ok(Self::Write),
+            other => Err(format!(
+                "CAMPAIGN_LANES_INVALID: {other:?} is not all, draft or write"
+            )),
+        }
+    }
 }
 
 const PREP_PHASES: [&str; 3] = ["preparing", "reviewing", "needs_agent"];
+/// An apply item stopped before its write because the checkpoint file is
+/// gone.
+const CHECKPOINT_GONE: &str = "CHECKPOINT_ARTIFACT_MISSING";
+
+/// Most notes one checkpoint scope declares beyond its own batch (the
+/// companion accepts 100,000; a scope observes each note on its main thread).
+const COVER_NOTES_CAP: usize = 12_000;
 const WRITE_PHASES: [&str; 4] = ["approved", "applying", "verifying", "merging"];
 const LEASE_SECONDS: u64 = 120;
 /// Failed drafts of one note before the agent decides (WP-24).
@@ -1054,6 +1088,15 @@ impl Context<'_> {
                 covered += 1;
             }
         }
+        // The checkpoint is a full-collection package, so it already holds
+        // every note: declaring the campaign's whole backlog in its scope
+        // lets each job approved within `backup.reuse_max_age_seconds` reuse
+        // it. Batches whose plan came after this job (the usual case: a plan
+        // is published minutes after its predecessor's apply starts) wrote a
+        // 4-minute checkpoint each before.
+        if let Some(path) = self.write_cover_notes(record.batch)? {
+            args.extend(["--cover-notes-file".into(), path]);
+        }
         let out = self.cli(&data, args)?;
         if out.unavailable() && out.json.is_null() {
             return Ok(Step::Waiting(out.error()));
@@ -1069,6 +1112,41 @@ impl Context<'_> {
         self.moved(record, "applying", &data, why)
     }
 
+    /// Every note of the campaign's unfinished batches (one ID per line) in a
+    /// file the checkpoint scope reads; `None` when there is nothing to add.
+    /// Capped, and written atomically (a tick killed mid-write leaves the
+    /// previous file whole).
+    fn write_cover_notes(&self, except: u32) -> Result<Option<String>, String> {
+        let mut notes = BTreeSet::new();
+        for sibling in self.store()?.campaign_batches(self.id)? {
+            if sibling.batch == except
+                || ["done", "skipped", "deferred"].contains(&sibling.phase.as_str())
+            {
+                continue;
+            }
+            for note in BatchData::from_value(&sibling.data)?.notes {
+                if note.parse::<i64>().is_ok() {
+                    notes.insert(note);
+                }
+            }
+            if notes.len() >= COVER_NOTES_CAP {
+                break;
+            }
+        }
+        if notes.is_empty() {
+            return Ok(None);
+        }
+        let path = self
+            .root
+            .join(format!("campaign-{}-cover-notes.txt", self.id));
+        let scratch = path.with_extension("txt.new");
+        let text: String = notes.iter().map(|n| format!("{n}\n")).collect();
+        std::fs::write(&scratch, text)
+            .and_then(|()| std::fs::rename(&scratch, &path))
+            .map_err(|e| format!("CAMPAIGN_COVER_NOTES_IO: {}: {e}", path.display()))?;
+        Ok(Some(path.display().to_string()))
+    }
+
     /// Checkpoints created since `since_ms` belong to this batch (including a
     /// job created by a tick that was killed before recording it).
     fn record_checkpoints(
@@ -1077,7 +1155,9 @@ impl Context<'_> {
         since_ms: u64,
         data: &BatchData,
     ) -> Result<(), String> {
-        let out = self.cli(data, s(&["backup", "list", "--limit", "50"]))?;
+        // A job creates at most one checkpoint, so the newest few are enough;
+        // listing 50 cost about 2 s per batch against 0.3 s for 5.
+        let out = self.cli(data, s(&["backup", "list", "--limit", "5"]))?;
         let mut store = self.store()?;
         for receipt in out.json["checkpoints"]
             .as_array()
@@ -1185,7 +1265,10 @@ impl Context<'_> {
                     .as_str()
                     .or(item["code"].as_str())
                     .unwrap_or("");
-                let transient = ["TIMEOUT", "CONNECTION", "UNAVAILABLE"]
+                // A checkpoint file gone before the write (retention once
+                // pruned a shared one) leaves the item unwritten: a follow-up
+                // job takes a fresh checkpoint.
+                let transient = ["TIMEOUT", "CONNECTION", "UNAVAILABLE", CHECKPOINT_GONE]
                     .iter()
                     .any(|t| code.contains(t));
                 match (state, note) {
@@ -1215,15 +1298,25 @@ impl Context<'_> {
                 }
             }
             let stop_code = run["stop_code"].as_str().unwrap_or_default();
-            if stop_code == "JOB_CHECKPOINT_SESSION_ENDED" && !pending.is_empty() {
+            // The job cannot go on with its checkpoint (its collection
+            // session ended, or the file is gone): a follow-up job takes the
+            // pending items and the failed ones safe to retry. Job 7bba1fb7's
+            // resume ended with the session and left its failed item out.
+            let session_ended = stop_code == "JOB_CHECKPOINT_SESSION_ENDED";
+            let gone = run["stop"] == "halted" && stop_code.contains(CHECKPOINT_GONE);
+            if (session_ended || gone) && !(retry.is_empty() && pending.is_empty()) {
+                let entry = data.needs.entry("#apply_retried".into()).or_default();
+                entry.extend(retry.iter().map(|(note, _)| note.clone()));
+                pending.extend(retry.into_iter().map(|(_, document)| document));
                 data.needs.insert("#pending".into(), pending);
+                data.finished_jobs.push(job);
                 data.apply_intent_ms = Some((self.clock)());
-                return self.moved(
-                    record,
-                    "applying",
-                    &data,
-                    "session ended; follow-up job intent recorded",
-                );
+                let why = if session_ended {
+                    "session ended; follow-up job intent recorded"
+                } else {
+                    "checkpoint file gone; follow-up apply job intent recorded"
+                };
+                return self.moved(record, "applying", &data, why);
             }
             if !retry.is_empty() && pending.is_empty() && run["stop"] != "halted" {
                 let entry = data.needs.entry("#apply_retried".into()).or_default();
@@ -1382,6 +1475,7 @@ impl Context<'_> {
     fn verifying(&self, record: &BatchRecord, mut data: BatchData) -> Result<Step, String> {
         let source = self.source(&data)?.clone();
         let mut problems = Vec::new();
+        let mut unwritten = Vec::new();
         for (note, before) in &data.before {
             if data.deferred.contains_key(note) {
                 continue;
@@ -1390,11 +1484,25 @@ impl Context<'_> {
                 Some(evidence) => Some(verify::facts(&evidence)?),
                 None => None,
             };
-            problems.extend(verify::compare(
-                before,
-                after.as_ref(),
-                &source.target_models,
-            ));
+            let found = verify::compare(before, after.as_ref(), &source.target_models);
+            // No apply job committed this note and it still has its old
+            // model: nothing wrote it (batch 1365: a follow-up job left its
+            // failed item out). Deferred, it is requeued after the batch;
+            // a note something did write is checked in full.
+            if !data.committed.contains(note)
+                && let Some(after) = &after
+                && after.model == before.model
+                && !source.target_models.contains(&after.model)
+                && found.len() == 1
+            {
+                unwritten.push(note.clone());
+                continue;
+            }
+            problems.extend(found);
+        }
+        for note in unwritten {
+            data.deferred
+                .insert(note, "APPLY_NOT_RUN: no apply job wrote it".into());
         }
         if !problems.is_empty() {
             data.verify_problems = problems.clone();
@@ -1681,12 +1789,11 @@ impl Context<'_> {
                 }
             };
             if moved {
-                shared
-                    .idle
-                    .lock()
-                    .unwrap()
-                    .iter_mut()
-                    .for_each(|i| *i = false);
+                let mut idle = shared.idle.lock().unwrap();
+                for (flag, absent) in idle.iter_mut().zip(&shared.absent) {
+                    *flag = *absent;
+                }
+                drop(idle);
                 if lane == 0 {
                     match self.pilot_review() {
                         Ok(true) => return stop("CAMPAIGN_PILOT_REVIEW".into()),
@@ -1708,7 +1815,8 @@ impl Context<'_> {
     }
 
     /// Delete checkpoint files of `done` batches beyond the newest
-    /// `retain_done_checkpoints`; never a checkpoint the campaign did not create.
+    /// `retain_done_checkpoints`; never a checkpoint the campaign did not
+    /// create, the newest one, or one an unfinished batch's apply job names.
     pub fn retention(&self) -> Result<Vec<String>, String> {
         let mut store = self.store()?;
         let batches = store.campaign_batches(self.id)?;
@@ -1720,11 +1828,36 @@ impl Context<'_> {
             .map(|b| b.batch)
             .collect();
         let finished: BTreeSet<u32> = done.iter().map(|b| b.batch).collect();
+        // A checkpoint is shared: the batch that wrote it is only its first
+        // user. Keep every checkpoint an unfinished batch's apply job names,
+        // and the newest one (the next job reuses it). Pruning by the writing
+        // batch alone deleted a file later jobs still needed
+        // (CHECKPOINT_ARTIFACT_MISSING).
+        let mut in_use: BTreeSet<String> = BTreeSet::new();
+        for batch in &batches {
+            if ["done", "skipped", "deferred"].contains(&batch.phase.as_str()) {
+                continue;
+            }
+            for job in BatchData::from_value(&batch.data)?.apply_jobs {
+                if let Some(checkpoint) = store.apply_job(job).ok().and_then(|d| d.checkpoint_id) {
+                    in_use.insert(checkpoint.to_string());
+                }
+            }
+        }
+        let checkpoints = store.campaign_checkpoints(self.id)?;
+        if let Some(newest) = checkpoints
+            .iter()
+            .filter(|c| c.pruned_ms.is_none())
+            .max_by_key(|c| c.created_ms)
+        {
+            in_use.insert(newest.checkpoint.clone());
+        }
         let mut pruned = Vec::new();
-        for checkpoint in store.campaign_checkpoints(self.id)? {
+        for checkpoint in checkpoints {
             if checkpoint.pruned_ms.is_some()
                 || !finished.contains(&checkpoint.batch)
                 || keep.contains(&checkpoint.batch)
+                || in_use.contains(&checkpoint.checkpoint)
             {
                 continue;
             }
@@ -1766,15 +1899,42 @@ impl Context<'_> {
     /// their own until all are idle, the campaign stops, or out of time.
     /// Holds the campaign lease throughout.
     pub fn tick(&self, max_seconds: u64) -> Result<TickReport, String> {
+        self.tick_lanes(max_seconds, Lanes::All)
+    }
+
+    /// One tick of `lanes`; the drafting lanes hold the campaign lease, the
+    /// write lane its own, so `All` is exclusive with both of the others.
+    pub fn tick_lanes(&self, max_seconds: u64, lanes: Lanes) -> Result<TickReport, String> {
         let mut store = self.store()?;
-        let lease = store.acquire_lease(&Resource::Campaign(self.id), LEASE_SECONDS)?;
+        let draft_lease = match lanes {
+            Lanes::Write => None,
+            _ => Some(store.acquire_lease(&Resource::Campaign(self.id), LEASE_SECONDS)?),
+        };
+        let write_lease = match lanes {
+            Lanes::Draft => None,
+            _ => match store.acquire_lease(&Resource::CampaignWrite(self.id), LEASE_SECONDS) {
+                Ok(lease) => Some(lease),
+                Err(e) => {
+                    if let Some(lease) = &draft_lease {
+                        let _ = store.release_lease(lease);
+                    }
+                    return Err(e);
+                }
+            },
+        };
         let deadline = (self.clock)().saturating_add(max_seconds.saturating_mul(1000));
-        let workers = self.definition.spec.limits.prepare_parallel.clamp(1, 8) as usize;
+        let workers = match lanes {
+            Lanes::Write => 0,
+            _ => self.definition.spec.limits.prepare_parallel.clamp(1, 8) as usize,
+        };
+        let mut absent = vec![false; workers + 1];
+        absent[0] = lanes == Lanes::Draft;
         let shared = Shared {
             stop: Mutex::new(None),
             steps: Mutex::new(Vec::new()),
             waiting: Mutex::new(BTreeMap::new()),
-            idle: Mutex::new(vec![false; workers + 1]),
+            idle: Mutex::new(absent.clone()),
+            absent,
         };
         let claims = Mutex::new(BTreeSet::new());
         let write = || self.write_lane();
@@ -1794,7 +1954,10 @@ impl Context<'_> {
                 }
             };
         let renewed = std::thread::scope(|scope| {
-            let mut handles = vec![scope.spawn(|| guarded(0, &write))];
+            let mut handles = Vec::new();
+            if lanes != Lanes::Draft {
+                handles.push(scope.spawn(|| guarded(0, &write)));
+            }
             for lane in 1..=workers {
                 let (guarded, prep) = (&guarded, &prep);
                 handles.push(scope.spawn(move || guarded(lane, prep)));
@@ -1803,7 +1966,10 @@ impl Context<'_> {
             while !handles.iter().all(|h| h.is_finished()) {
                 std::thread::sleep(self.poll.min(std::time::Duration::from_secs(5)));
                 if renewed.is_ok() {
-                    renewed = store.renew_lease(&lease, LEASE_SECONDS);
+                    renewed = draft_lease
+                        .iter()
+                        .chain(write_lease.iter())
+                        .try_for_each(|lease| store.renew_lease(lease, LEASE_SECONDS));
                     if let Err(e) = &renewed {
                         shared
                             .stop
@@ -1827,10 +1993,18 @@ impl Context<'_> {
                 None => Ok(stopped),
             }
         });
-        let pruned = self
-            .retention()
-            .unwrap_or_else(|e| vec![format!("error: {e}")]);
-        let released = store.release_lease(&lease);
+        // Retention prunes checkpoints of finished batches: the drafting side
+        // (or a tick of every lane) does it, once.
+        let pruned = if lanes == Lanes::Write {
+            Vec::new()
+        } else {
+            self.retention()
+                .unwrap_or_else(|e| vec![format!("error: {e}")])
+        };
+        let released = draft_lease
+            .iter()
+            .chain(write_lease.iter())
+            .try_for_each(|lease| store.release_lease(lease));
         let stopped = result?;
         released?;
         Ok(TickReport {

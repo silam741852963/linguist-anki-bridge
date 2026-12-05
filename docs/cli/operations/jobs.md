@@ -17,6 +17,17 @@ collection-writer lease, scoped to every selected item's source notes and create
 for a new group that the job then adopts as its ID. This is the only Anki effect
 of `jobs create`; it writes no note.
 
+With `backup.reuse_max_age_seconds` above zero the checkpoint is shared:
+`--cover PLAN[:REVISION]` (repeatable) and `--cover-notes-file FILE` (note IDs,
+one per line; requires `--create-checkpoint`) add notes to the new checkpoint's
+scope, so every later job inside the reuse window finds it instead of writing
+its own. The campaign passes every note of its unfinished batches (capped at
+12,000; the companion accepts 100,000). A `jobs create` or `jobs run` process
+trusts a checkpoint file's recorded hash while its device, inode, size, mtime and
+ctime are unchanged (`.artifact-hashes.json` beside the files, written by the
+process that hashed it); any change, or an unreadable record, hashes the file
+again.
+
 Current implementation: prepare mode for existing notes. A supported `--purpose`
 and exactly one of repeated `--note-id`, `--query` or `--deck` are required.
 `--limit N` is supported for query/deck only, from 1 through 100000. Validate

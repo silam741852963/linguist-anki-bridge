@@ -27,7 +27,9 @@ fn serve(listener: std::net::TcpListener) {
             let result = match request["action"].as_str().unwrap() {
                 "getActiveProfile" => json!("Fixture"),
                 "findNotes" => {
-                    assert_eq!(request["params"]["query"], "deck:\"語彙\"");
+                    // The purpose's deck, or every deck (`harvest.known_in_all_decks`).
+                    let query = request["params"]["query"].as_str().unwrap();
+                    assert!(query == "deck:\"語彙\"" || query == "deck:*", "{query}");
                     json!([100, 101])
                 }
                 "notesInfo" => json!([

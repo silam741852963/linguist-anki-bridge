@@ -246,6 +246,16 @@ class NativeRuntimeTest(unittest.TestCase):
                            tag="lab_op_" + operation.replace("-", ""),
                            session_epoch=session["session_epoch"])
         self.assertEqual([note["id"] for note in tagged], [note_id])
+        # One batched read observes each note as a single read does, in
+        # request order, and answers None for a missing one.
+        batch = self.call("labInspect", kind="notes", note_ids=[note_id, 1],
+                          session_epoch=session["session_epoch"])
+        single = self.call("labInspect", kind="note", note_id=note_id,
+                           session_epoch=session["session_epoch"])
+        self.assertEqual(batch, [single, None])
+        with self.assertRaisesRegex(RuntimeError, "BRIDGE_INSPECT_INVALID"):
+            self.call("labInspect", kind="notes", note_ids=list(range(1, 202)),
+                      session_epoch=session["session_epoch"])
         # Duplicate UUID: same state and receipt, no second note.
         _, _, again = self.mutate(session, owner, "create_note", self.create_body(deck_id),
                                   operation_id=operation)

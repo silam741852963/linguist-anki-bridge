@@ -167,6 +167,15 @@ struct World {
     /// executor did for 463, instead of `failed_before_write`.
     apply_timeouts_eligible: bool,
     job_failed: BTreeMap<String, BTreeSet<String>>,
+    /// The next apply runs halt with the checkpoint file gone: the first
+    /// item fails before writing, the rest stay pending.
+    checkpoint_gone: u32,
+    /// Notes an apply job leaves out without writing them (state `skipped`).
+    apply_drops: BTreeSet<String>,
+    /// The halted run's stop code (default CHECKPOINT_ARTIFACT_MISSING).
+    checkpoint_gone_stop: Option<&'static str>,
+    /// Items states a halted run left, per job (item -> state, code).
+    job_left: BTreeMap<String, BTreeMap<String, (String, String)>>,
     /// A split group of this note: its unit documents besides the anchor.
     split: Option<(String, Vec<String>)>,
     /// Split units that validation leaves with an open review issue.
@@ -577,12 +586,39 @@ impl FakeCli {
                     json!({"run": {"stop": "halted", "stop_code": "CAPABILITY_UNAVAILABLE", "status": {"counts": {}}}}),
                 )
             }
+            ["jobs", "run" | "resume", job, "--apply"]
+                if w.checkpoint_gone > 0 && !w.apply_jobs[*job].2 =>
+            {
+                w.checkpoint_gone -= 1;
+                let (_, items, _) = w.apply_jobs[*job].clone();
+                let left = items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, item)| {
+                        let state = if i == 0 {
+                            ("failed".into(), "CHECKPOINT_ARTIFACT_MISSING".into())
+                        } else {
+                            ("pending".into(), String::new())
+                        };
+                        (item.clone(), state)
+                    })
+                    .collect();
+                w.job_left.insert((*job).to_owned(), left);
+                w.apply_jobs.get_mut(*job).unwrap().2 = true;
+                let stop = w
+                    .checkpoint_gone_stop
+                    .unwrap_or("CHECKPOINT_ARTIFACT_MISSING");
+                ok(json!({"run": {"stop": "halted", "stop_code": stop, "status": {"counts": {}}}}))
+            }
             ["jobs", verb @ ("run" | "resume"), job, "--apply"] => {
                 let _ = verb;
                 let (plan, items, ran) = w.apply_jobs[*job].clone();
                 let notes = w.plans[&plan].notes.clone();
                 // Like the executor: committed items are never dispatched again.
                 for n in notes.iter().filter(|n| !ran && items.contains(&doc(n))) {
+                    if w.apply_drops.contains(n) {
+                        continue;
+                    }
                     if let Some(left) = w.apply_timeouts.get_mut(n).filter(|l| **l > 0) {
                         *left -= 1;
                         w.job_failed
@@ -598,12 +634,25 @@ impl FakeCli {
                     json!({"run": {"stop": "idle", "stop_code": null, "status": {"counts": {"committed": items.len()}}}}),
                 )
             }
+            ["jobs", "items", job, ..] if w.job_left.contains_key(*job) => {
+                let left = w.job_left[*job].clone();
+                ok(
+                    json!({"items": left.iter().map(|(i, (state, code))| if state == "failed" {
+                    json!({"item_id": i, "state": state, "error_code": code, "retry": "halt", "retry_eligible": true})
+                } else {
+                    json!({"item_id": i, "state": state})
+                }).collect::<Vec<_>>()}),
+                )
+            }
             ["jobs", "items", job, ..] => {
                 let (_, items, _) = w.apply_jobs[*job].clone();
                 let failed = w.job_failed.get(*job).cloned().unwrap_or_default();
                 let eligible = w.apply_timeouts_eligible;
+                let dropped: BTreeSet<String> = w.apply_drops.iter().map(|n| doc(n)).collect();
                 ok(
-                    json!({"items": items.iter().map(|i| if failed.contains(i) && eligible {
+                    json!({"items": items.iter().map(|i| if dropped.contains(i) {
+                        json!({"item_id": i, "state": "skipped"})
+                    } else if failed.contains(i) && eligible {
                         json!({"item_id": i, "state": "failed", "error_code": "ANKI_READ_TIMEOUT", "retry": "transient", "retry_eligible": true})
                     } else if failed.contains(i) {
                         json!({"item_id": i, "state": "failed_before_write", "error_code": "ANKI_READ_TIMEOUT"})
@@ -824,6 +873,103 @@ fn drive(root: &std::path::Path, id: Uuid, cli: &FakeCli, kill_every: Option<u64
     panic!("campaign did not finish: {:?}", phases(root, id));
 }
 
+#[test]
+fn a_drafting_tick_and_a_write_tick_each_run_only_their_own_lanes() {
+    use linguist_application::campaign::engine::Lanes;
+    let root = std::env::temp_dir().join(format!("lab-campaign-lanes-{}", Uuid::new_v4()));
+    let mut spec = spec(true);
+    spec.limits.retain_done_checkpoints = 1;
+    let id = create(&root, spec, world_notes());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let is_write = |c: &String| {
+        c.starts_with("jobs create --mode apply")
+            || (c.starts_with("jobs run") && c.contains("--apply"))
+            || (c.starts_with("jobs resume") && c.contains("--apply"))
+    };
+    let mut finished = false;
+    for _ in 0..400 {
+        let ctx = context(&root, id, &cli, &anki, &clock);
+        let before = cli.world.lock().unwrap().calls.len();
+        ctx.tick_lanes(600, Lanes::Draft).unwrap();
+        let drafted: Vec<String> = cli.world.lock().unwrap().calls[before..].to_vec();
+        assert!(
+            !drafted.iter().any(is_write),
+            "a drafting tick wrote: {drafted:?}"
+        );
+        let before = cli.world.lock().unwrap().calls.len();
+        ctx.tick_lanes(600, Lanes::Write).unwrap();
+        let written: Vec<String> = cli.world.lock().unwrap().calls[before..].to_vec();
+        assert!(
+            !written
+                .iter()
+                .any(|c| c.starts_with("jobs create --mode prepare")
+                    || c.starts_with("plans generate")),
+            "a write tick drafted: {written:?}"
+        );
+        let batches = linguist_store::Store::read_only(&root)
+            .unwrap()
+            .campaign_batches(id)
+            .unwrap();
+        for b in batches.iter().filter(|b| b.phase == "needs_agent") {
+            let data = BatchData::from_value(&b.data).unwrap();
+            if !data.merge.is_empty() && !data.settled.contains(&data.notes[0]) {
+                ctx.item(b.batch, &data.notes[0], ItemAction::Settled)
+                    .unwrap();
+            }
+        }
+        for b in batches.iter().filter(|b| b.phase == "ready") {
+            ctx.approve(b.batch, "claude-agent").unwrap();
+        }
+        let record = linguist_store::Store::read_only(&root)
+            .unwrap()
+            .campaign(id)
+            .unwrap();
+        if record.status == "paused" {
+            let mut store = linguist_store::Store::open_existing(&root).unwrap();
+            store
+                .set_campaign_status(
+                    id,
+                    record.version,
+                    "running",
+                    None,
+                    None,
+                    "resumed",
+                    &json!({}),
+                    0,
+                )
+                .unwrap();
+        }
+        if phases(&root, id).iter().all(|p| p == "done") {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "{:?}", phases(&root, id));
+    let w = cli.world.lock().unwrap();
+    assert!(w.applied.values().all(|n| *n == 1), "{:?}", w.applied);
+    assert_eq!(w.deleted, BTreeSet::from(["105".to_owned()]));
+    drop(w);
+    // A tick of every lane refuses to start beside a write tick (its lease).
+    let mut store = linguist_store::Store::open_existing(&root).unwrap();
+    let held = store
+        .acquire_lease(&linguist_store::lease::Resource::CampaignWrite(id), 120)
+        .unwrap();
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    let refused = ctx.tick(600).unwrap_err();
+    assert!(refused.contains("LEASE"), "{refused}");
+    // The drafting lease was given back: a drafting tick still starts.
+    ctx.tick_lanes(600, Lanes::Draft).unwrap();
+    assert!(ctx.tick_lanes(600, Lanes::Write).is_err());
+    store.release_lease(&held).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn world_notes() -> Vec<NoteInfo> {
     vec![
         note("101", "冷房", "れいぼう", 5),
@@ -886,6 +1032,24 @@ fn a_campaign_runs_every_batch_to_done_and_merges_duplicates() {
         1,
         "{checkpoints:?}"
     );
+    // Each apply job's checkpoint also declares the notes of every batch
+    // still behind it, so jobs inside the reuse window find it.
+    let creates: Vec<&String> = w
+        .calls
+        .iter()
+        .filter(|c| c.starts_with("jobs create --mode apply"))
+        .collect();
+    // Every job with batches still behind it; the last one has none.
+    let (last, earlier) = creates.split_last().unwrap();
+    assert!(!earlier.is_empty());
+    assert!(
+        earlier.iter().all(|c| c.contains("--cover-notes-file")),
+        "{creates:?}"
+    );
+    assert!(!last.contains("--cover-notes-file"), "{last}");
+    let cover = std::fs::read_to_string(root.join(format!("campaign-{id}-cover-notes.txt")))
+        .expect("the cover notes file was written");
+    assert!(cover.lines().all(|l| l.parse::<i64>().is_ok()), "{cover}");
     // The pilot paused the campaign for the user once.
     let events = linguist_store::Store::read_only(&root)
         .unwrap()
@@ -1442,6 +1606,103 @@ fn an_apply_item_anki_did_not_answer_for_is_applied_again_once() {
             "a second timeout defers the note (eligible {eligible})"
         );
     }
+}
+
+#[test]
+fn an_apply_job_whose_checkpoint_file_is_gone_continues_in_a_follow_up_job() {
+    // Job 7bba1fb7 halted on the missing file; its resume then ended with
+    // the collection session, and the follow-up must still carry the item
+    // that failed before writing.
+    for stop in [
+        "CHECKPOINT_ARTIFACT_MISSING",
+        "JOB_CHECKPOINT_SESSION_ENDED",
+    ] {
+        checkpoint_gone_case(stop);
+    }
+}
+
+fn checkpoint_gone_case(stop: &'static str) {
+    let root = std::env::temp_dir().join(format!("lab-campaign-gone-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    // Job 7bba1fb7: retention had pruned the shared checkpoint it named.
+    cli.world.lock().unwrap().checkpoint_gone = 1;
+    cli.world.lock().unwrap().checkpoint_gone_stop = Some(stop);
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..40 {
+        ctx.tick(600).unwrap();
+        let store = linguist_store::Store::read_only(&root).unwrap();
+        assert_eq!(
+            store.campaign(id).unwrap().status,
+            "running",
+            "never paused"
+        );
+        for b in store.campaign_batches(id).unwrap() {
+            if b.phase == "ready" {
+                ctx.approve(b.batch, "claude-agent").unwrap();
+            }
+        }
+        if phases(&root, id).iter().all(|p| p == "done") {
+            break;
+        }
+    }
+    assert!(phases(&root, id).iter().all(|p| p == "done"));
+    let w = cli.world.lock().unwrap();
+    assert_eq!(w.checkpoint_gone, 0);
+    assert!(
+        w.applied.values().all(|n| *n == 1),
+        "{stop}: {:?}",
+        w.applied
+    );
+    assert_eq!(w.applied.len(), 2, "{stop}: {:?}", w.applied);
+}
+
+#[test]
+fn a_note_no_apply_job_wrote_is_deferred_at_verification_not_paused() {
+    // Batch 1365: a follow-up job left out a failed item, its note kept the
+    // old model, and verification paused the campaign.
+    let root = std::env::temp_dir().join(format!("lab-campaign-unwritten-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().apply_drops.insert("101".into());
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..40 {
+        ctx.tick(600).unwrap();
+        let store = linguist_store::Store::read_only(&root).unwrap();
+        assert_eq!(
+            store.campaign(id).unwrap().status,
+            "running",
+            "never paused"
+        );
+        for b in store.campaign_batches(id).unwrap() {
+            if b.phase == "ready" {
+                ctx.approve(b.batch, "claude-agent").unwrap();
+            }
+        }
+        if phases(&root, id).iter().all(|p| p == "done") {
+            break;
+        }
+    }
+    assert!(phases(&root, id).iter().all(|p| p == "done"));
+    let store = linguist_store::Store::read_only(&root).unwrap();
+    let reason = store
+        .campaign_batches(id)
+        .unwrap()
+        .iter()
+        .find_map(|b| b.data["deferred"].get("101").cloned());
+    assert_eq!(reason, Some(json!("APPLY_NOT_RUN: no apply job wrote it")));
 }
 
 #[test]

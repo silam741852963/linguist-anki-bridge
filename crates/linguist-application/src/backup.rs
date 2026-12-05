@@ -210,15 +210,93 @@ fn artifact_sha256(path: &Path, limit: u64) -> Result<(u64, String)> {
     {
         return Ok(hashed.clone());
     }
+    // A process that did not hash it itself (every `jobs create` and `jobs
+    // run` is one) trusts the same identity recorded beside the file by the
+    // process that did: a 5 GB package was hashed again by each of them.
+    if let Some(hashed) = persisted_hash(path, before) {
+        HASHED
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(path.to_owned(), (before, hashed.clone()));
+        return Ok(hashed);
+    }
     let hashed = sha256_file(path, limit)?;
     // Only a file that did not change while it was read is remembered.
     if identity(path)? == before {
+        remember_hash(path, before, &hashed);
         HASHED
             .lock()
             .map_err(|e| e.to_string())?
             .insert(path.to_owned(), (before, hashed.clone()));
     }
     Ok(hashed)
+}
+
+/// Identity of a hashed artifact: device, inode, size, mtime and ctime.
+#[cfg(unix)]
+type ArtifactIdentity = (u64, u64, u64, i64, i64, i64, i64);
+
+/// The file beside the artifacts that remembers their hashes between processes.
+#[cfg(unix)]
+fn hash_cache_path(artifact: &Path) -> Option<PathBuf> {
+    Some(artifact.parent()?.join(".artifact-hashes.json"))
+}
+
+#[cfg(unix)]
+type HashCache = std::collections::BTreeMap<String, (ArtifactIdentity, (u64, String))>;
+
+#[cfg(unix)]
+fn read_hash_cache(artifact: &Path) -> HashCache {
+    hash_cache_path(artifact)
+        .and_then(|path| fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// The recorded hash when the artifact still has the identity it was hashed
+/// under; any difference (or an unreadable record) means hash it again.
+#[cfg(unix)]
+fn persisted_hash(artifact: &Path, identity: ArtifactIdentity) -> Option<(u64, String)> {
+    let name = artifact.file_name()?.to_str()?;
+    let (seen, hashed) = read_hash_cache(artifact).remove(name)?;
+    (seen == identity && hashed.0 == identity.2).then_some(hashed)
+}
+
+/// Record a hash; best effort (a failed write only costs the next process a
+/// hash). Entries of artifacts that no longer exist are dropped. Written to a
+/// private temporary file and renamed, so a reader never sees half a record.
+#[cfg(unix)]
+fn remember_hash(artifact: &Path, identity: ArtifactIdentity, hashed: &(u64, String)) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let (Some(path), Some(name), Some(dir)) = (
+        hash_cache_path(artifact),
+        artifact.file_name().and_then(|n| n.to_str()),
+        artifact.parent(),
+    ) else {
+        return;
+    };
+    let mut cache = read_hash_cache(artifact);
+    cache.retain(|file, _| dir.join(file).exists());
+    cache.insert(name.to_owned(), (identity, hashed.clone()));
+    let Ok(bytes) = serde_json::to_vec(&cache) else {
+        return;
+    };
+    let temporary = dir.join(format!(".artifact-hashes.{}.tmp", std::process::id()));
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temporary)
+        .and_then(|mut file| {
+            use std::io::Write;
+            file.write_all(&bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&temporary, &path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
 }
 
 #[cfg(not(unix))]
@@ -543,6 +621,49 @@ pub(crate) fn same_execution(a: &CollectionBinding, b: &CollectionBinding) -> bo
         && a.session_epoch == b.session_epoch
 }
 
+/// What the gate asks of a checkpoint's scope, read once per process.
+struct VerifiedScope {
+    note_ids: Vec<i64>,
+    card_ids: Vec<i64>,
+    model_ids: Vec<i64>,
+    media: std::collections::BTreeSet<String>,
+}
+
+/// The scope of checkpoint `receipt`, parsed and checked against its recorded
+/// digest. A group of thousands of notes (or a campaign checkpoint covering
+/// its whole backlog: ~8,000 notes, ~25,000 cards, every media file) asks
+/// the gate once per item; parsing and digesting it each time cost seconds.
+/// Remembered by receipt and digest, so a record with another digest is read
+/// and checked again.
+fn verified_scope(
+    evidence: &serde_json::Value,
+    receipt: Uuid,
+    scope_digest: &str,
+) -> Result<std::sync::Arc<VerifiedScope>> {
+    type Known = std::collections::BTreeMap<(Uuid, String), std::sync::Arc<VerifiedScope>>;
+    static KNOWN: std::sync::Mutex<Known> = std::sync::Mutex::new(Known::new());
+    let key = (receipt, scope_digest.to_owned());
+    if let Some(known) = KNOWN.lock().map_err(|e| e.to_string())?.get(&key) {
+        return Ok(known.clone());
+    }
+    let scope: ScopeManifest =
+        serde_json::from_value(evidence.clone()).map_err(|_| "CHECKPOINT_RECORD_CORRUPT")?;
+    if scope.digest()? != scope_digest {
+        return Err("CHECKPOINT_RECORD_CORRUPT".into());
+    }
+    let verified = std::sync::Arc::new(VerifiedScope {
+        card_ids: scope.cards.iter().map(|card| card.card_id).collect(),
+        note_ids: scope.note_ids,
+        model_ids: scope.model_ids,
+        media: scope.media.into_iter().map(|media| media.name).collect(),
+    });
+    KNOWN
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(key, verified.clone());
+    Ok(verified)
+}
+
 /// Fail-closed gate before any dependent collection write. It re-hashes the
 /// artifact (once per process while the file is unchanged), so a deleted or
 /// changed file blocks the write.
@@ -572,12 +693,7 @@ pub fn require_checkpoint(
     {
         return Err("CHECKPOINT_COVERAGE_INSUFFICIENT".into());
     }
-    let scope: ScopeManifest = serde_json::from_value(record.evidence["scope"].clone())
-        .map_err(|_| "CHECKPOINT_RECORD_CORRUPT")?;
-    if scope.digest()? != receipt.scope_digest {
-        return Err("CHECKPOINT_RECORD_CORRUPT".into());
-    }
-    let cards: Vec<i64> = scope.cards.iter().map(|card| card.card_id).collect();
+    let scope = verified_scope(&record.evidence["scope"], receipt_id, &receipt.scope_digest)?;
     if dependent
         .note_ids
         .iter()
@@ -585,7 +701,7 @@ pub fn require_checkpoint(
         || dependent
             .card_ids
             .iter()
-            .any(|id| cards.binary_search(id).is_err())
+            .any(|id| scope.card_ids.binary_search(id).is_err())
         || dependent
             .model_ids
             .iter()
@@ -593,7 +709,7 @@ pub fn require_checkpoint(
         || dependent
             .media_names
             .iter()
-            .any(|name| !scope.media.iter().any(|media| &media.name == name))
+            .any(|name| !scope.media.contains(name))
     {
         return Err("CHECKPOINT_SCOPE_INSUFFICIENT".into());
     }
@@ -784,4 +900,53 @@ pub const WRITER_LEASE_SECONDS: u64 = 600;
 /// Renewal fails if another writer took the lease; the group then stops.
 pub fn keep_writer_lease(store: &mut Store, lease: &LeaseToken) -> Result<()> {
     store.renew_lease(lease, WRITER_LEASE_SECONDS)
+}
+
+#[cfg(all(test, unix))]
+mod artifact_hash_tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+
+    fn identity(path: &Path) -> ArtifactIdentity {
+        let m = fs::symlink_metadata(path).unwrap();
+        (
+            m.dev(),
+            m.ino(),
+            m.len(),
+            m.mtime(),
+            m.mtime_nsec(),
+            m.ctime(),
+            m.ctime_nsec(),
+        )
+    }
+
+    #[test]
+    fn a_hash_is_trusted_by_the_next_process_only_while_the_file_is_unchanged() {
+        let dir = std::env::temp_dir().join(format!("lab-artifact-hash-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.colpkg");
+        fs::write(&file, b"package bytes").unwrap();
+        let hashed = sha256_file(&file, 1 << 20).unwrap();
+        assert_eq!(persisted_hash(&file, identity(&file)), None);
+        remember_hash(&file, identity(&file), &hashed);
+        assert_eq!(persisted_hash(&file, identity(&file)), Some(hashed.clone()));
+        // Another file's record does not answer for this one.
+        let other = dir.join("b.colpkg");
+        fs::write(&other, b"package bytes").unwrap();
+        assert_eq!(persisted_hash(&other, identity(&other)), None);
+        // A rewritten file (same size, new bytes) is hashed again.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&file, b"changed bytes").unwrap();
+        assert_eq!(persisted_hash(&file, identity(&file)), None);
+        // A corrupt record means hashing again, never an error.
+        fs::write(dir.join(".artifact-hashes.json"), b"{not json").unwrap();
+        assert_eq!(persisted_hash(&file, identity(&file)), None);
+        // Records of deleted artifacts are dropped when another is remembered.
+        remember_hash(&file, identity(&file), &hashed);
+        fs::remove_file(&file).unwrap();
+        remember_hash(&other, identity(&other), &hashed);
+        let cache = read_hash_cache(&other);
+        assert_eq!(cache.keys().collect::<Vec<_>>(), ["b.colpkg"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

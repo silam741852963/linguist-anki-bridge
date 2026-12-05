@@ -62,6 +62,11 @@ pub(crate) enum CampaignCommand {
         /// Stop starting new steps after this many seconds.
         #[arg(long, default_value_t = 3000)]
         max_seconds: u64,
+        /// Lanes this tick runs: `all` (default), `draft` (preparing and
+        /// review; holds the campaign lease) or `write` (applying approved
+        /// batches; holds its own lease, so it runs beside a `draft` tick).
+        #[arg(long, default_value = "all")]
+        lanes: String,
     },
     /// Bind, validate and approve a ready batch (the agent's step).
     Approve {
@@ -630,11 +635,19 @@ fn wrap_up(
         )?;
     }
     // The tick sees the pause before its next step and releases its lease.
-    let resource = linguist_store::lease::Resource::Campaign(id);
+    let resources = [
+        linguist_store::lease::Resource::Campaign(id),
+        linguist_store::lease::Resource::CampaignWrite(id),
+    ];
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait_seconds);
     let stopped = loop {
-        let lease = linguist_store::Store::read_only(root)?.lease_status(&resource)?;
-        if lease.lease != "active" || lease.owner == "absent" {
+        let store = linguist_store::Store::read_only(root)?;
+        let mut held = false;
+        for resource in &resources {
+            let lease = store.lease_status(resource)?;
+            held |= lease.lease == "active" && lease.owner != "absent";
+        }
+        if !held {
             break true;
         }
         if std::time::Instant::now() >= deadline {
@@ -783,7 +796,9 @@ pub(crate) fn handle(
         CampaignCommand::Run {
             campaign,
             max_seconds,
+            lanes,
         } => {
+            let lanes = linguist_application::campaign::engine::Lanes::parse(&lanes)?;
             let id = match campaign {
                 Some(id) => id,
                 None => newest(&root)?,
@@ -801,7 +816,7 @@ pub(crate) fn handle(
             };
             let clock = || now();
             let ctx = context(&root, id, &runner, &companion, &clock)?;
-            let report = ctx.tick(max_seconds)?;
+            let report = ctx.tick_lanes(max_seconds, lanes)?;
             let stopped = report.stopped.clone();
             emit(&serde_json::to_value(report).map_err(|e| e.to_string())?)?;
             return Ok(

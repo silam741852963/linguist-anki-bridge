@@ -60,6 +60,13 @@
 # own average, and the pace per prepare-ahead batch is kept in session/pace
 # across runs), one step down when it spends faster. At the saved limits
 # careful mode ends.
+# A preset with fixed limits (scripts/campaign-preset.sh, e.g.
+# codex-full-claude65-max) writes them to session/fixed-limits as "AHEAD
+# PARALLEL": the user chose that speed, so careful mode neither starts nor
+# ramps, and every start tunes the campaign to those limits (2026-12-02: the
+# ramp took the max preset's 32/8 down to 3/2 within 40 minutes of a start,
+# pacing the windows to last when the user had asked to spend them faster;
+# the per-call margin in llm.agents still stops each provider before its cap).
 # A one-window override of llm.agents.codex.max_window_percent (the user's
 # "this time only") is recorded in session/window-override as "VALUE
 # RESETS_AT"; start and the driver put VALUE back once that window resets.
@@ -152,6 +159,7 @@ careful_judge() {  # the drafting cap came: soon after a full-speed start means 
   started=$(cat "$SESSION/started-at" 2>/dev/null || echo 0)
   ran=$(( $(date +%s) - started ))
   # In careful mode the ramp alone ends it (at the saved limits).
+  [ -f "$SESSION/fixed-limits" ] && return 0
   if [ ! -f "$SESSION/careful" ] && [ "$ran" -lt "$FAST_CAP_SECONDS" ]; then
     say "drafting cap ${ran}s after the start: careful mode (one batch at a time) from the next start"
     touch "$SESSION/careful"
@@ -234,6 +242,7 @@ PY
 }
 careful_ramp() {  # careful mode while the driver runs: speed up as the Codex window allows
   local C=$1 last level ahead parallel top why before
+  [ -f "$SESSION/fixed-limits" ] && return 0
   [ -f "$SESSION/careful" ] && [ -f "$SESSION/limits-before" ] || return 0
   last=$(cat "$SESSION/ramp-at" 2>/dev/null || cat "$SESSION/started-at" 2>/dev/null || echo 0)
   [ $(( $(date +%s) - last )) -ge "$RAMP_SECONDS" ] || return 0
@@ -263,7 +272,13 @@ window_restore() {  # a one-window override of llm.agents.codex.max_window_perce
 }
 careful_apply() {  # before a start: one batch at a time in careful mode, the saved limits again after it
   local C=$1
-  if [ -f "$SESSION/careful" ]; then
+  if [ -f "$SESSION/fixed-limits" ]; then
+    local ahead parallel
+    read -r ahead parallel < "$SESSION/fixed-limits"
+    rm -f "$SESSION/careful" "$SESSION/limits-before" "$SESSION/ramp" "$SESSION/ramp-at"
+    cli campaign tune "$C" --prepare-ahead "$ahead" --prepare-parallel "$parallel" >> "$LOG" 2>&1 &&
+      say "fixed limits from the preset: prepare-ahead $ahead, prepare-parallel $parallel (no careful mode)"
+  elif [ -f "$SESSION/careful" ]; then
     [ -f "$SESSION/limits-before" ] ||
       cli campaign status "$C" | json '"%d %d" % (d["limits"]["prepare_ahead"], d["limits"]["prepare_parallel"])' > "$SESSION/limits-before"
     rm -f "$SESSION/ramp" "$SESSION/ramp-at"
@@ -313,6 +328,16 @@ watchdog() {  # during a tick: wrap up once no provider can draft
     return
   done
 }
+apply_loop() {  # with session/apply-lane: approved batches are written by their own tick, beside the drafting one
+  local C=$1
+  while [ ! -f "$SESSION/stop" ]; do
+    [ "$(status_of "$C" | head -1)" = running ] || { sleep 20; continue; }
+    # LINGUIST_APPLY_TRACE: one JSON line per apply stage (docs/cli/operations/jobs.md); summarise with `sort | uniq`-style tools
+    LINGUIST_APPLY_TRACE="$SESSION/apply-trace.jsonl" cli campaign run "$C" --lanes write --max-seconds "$TICK_SECONDS" > "$SESSION/apply-last.json" 2> "$SESSION/apply-last.err"
+    grep -q LEASE_HELD "$SESSION/apply-last.err" && { sleep 55; continue; }
+    sleep 3
+  done
+}
 drive() {
   local C=$1 s fallback wd
   while [ ! -f "$SESSION/stop" ]; do
@@ -352,7 +377,7 @@ drive() {
     careful_ramp "$C"
     watchdog "$C" & wd=$!
     say "tick start"
-    cli campaign run "$C" --max-seconds "$TICK_SECONDS" > "$SESSION/run-last.json" 2> "$SESSION/run-last.err"
+    cli campaign run "$C" --max-seconds "$TICK_SECONDS" ${APPLY_LANE:+--lanes draft} > "$SESSION/run-last.json" 2> "$SESSION/run-last.err"
     say "tick end rc=$? $(tail -c 300 "$SESSION/run-last.json" | tr '\n' ' ')"
     # A killed tick's lease outlives it until it expires: back off.
     grep -q LEASE_HELD "$SESSION/run-last.err" && { sleep 55 & wait $!; }
@@ -564,7 +589,15 @@ command=${1:-}; shift || true
 seen=""
 [ "${1:-}" = --seen ] && { seen=--seen; shift; }
 case $command in
-  _drive) echo $$ > "$SESSION/driver.pid"; drive "$1"; rm -f "$SESSION/driver.pid" ;;
+  _drive)
+    echo $$ > "$SESSION/driver.pid"
+    # session/apply-lane (touch it before `start`): the drafting tick runs
+    # `--lanes draft` and apply_loop writes what is approved beside it.
+    APPLY_LANE=
+    if [ -f "$SESSION/apply-lane" ]; then APPLY_LANE=1; apply_loop "$1" & apply=$!; fi
+    drive "$1"
+    [ -n "${apply:-}" ] && kill "$apply" 2>/dev/null
+    rm -f "$SESSION/driver.pid" ;;
   _wait) resume_when_ready "$1" "$2" ;;
   start|watch|status|wrap-up|resume-when-ready|heartbeat|wait-change)
     C=$(campaign_id "${1:-}") || exit 1

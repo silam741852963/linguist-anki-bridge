@@ -10,7 +10,8 @@
 # backup first, then `config validate`). A campaign driver runs the settings
 # it started with, so a running driver is wrapped up and started again; a
 # preset with fixed limits then tunes prepare-ahead and prepare-parallel
-# (the careful-mode ramp would otherwise climb from one batch). Run it from a
+# and keeps careful mode off (session/fixed-limits) while it is in force: the
+# ramp would otherwise climb from one batch, or pace the windows down. Run it from a
 # Claude Code session so `start` can bind the resume waiter to it; the
 # session's check cron (every 15 minutes, or every minute while a preset says
 # so) is the agent's to change.
@@ -28,6 +29,14 @@
 #   claude-main   Claude Code main, Codex fallback, both 65%, ramp
 #   claude-rapid  Claude Code main, Codex fallback, Claude Code 100%, Codex 65%,
 #                 10 workers, prepare-ahead 24 / parallel 8
+#   both-rapid    Claude Code main, Codex fallback, both 65% (the two caps add up),
+#                 10 workers, prepare-ahead 24 / parallel 8
+#   codex-full-claude65  Claude Code main, Codex fallback, Codex 100%, Claude Code 65%,
+#                 10 workers, prepare-ahead 24 / parallel 8 (the automatic order still
+#                 puts first the provider whose capacity expires first)
+#   codex-full-claude65-max  As codex-full-claude65 with 16 workers and
+#                 prepare-ahead 32 / parallel 8 (the tune maximum), to spend the
+#                 window faster when drafting is the bottleneck
 #   all-out       Claude Code main, Codex fallback, both 100%, 10 workers,
 #                 prepare-ahead 24 / parallel 8 (short bursts: the caps come fast)
 #
@@ -54,6 +63,9 @@ codex-rapid|codex|none|65|65|10|24|8
 codex-full|codex|none|100|65|10|24|8
 claude-main|claude_code|codex|65|65|6|-|-
 claude-rapid|claude_code|codex|65|100|10|24|8
+both-rapid|claude_code|codex|65|65|10|24|8
+codex-full-claude65|claude_code|codex|100|65|10|24|8
+codex-full-claude65-max|claude_code|codex|100|65|16|32|8
 all-out|claude_code|codex|100|100|10|24|8"
 
 preset_line() { printf '%s\n' "$PRESETS" | awk -F'|' -v n="$1" '$1==n'; }
@@ -108,10 +120,26 @@ apply() {
     cp "$backup" "$CONFIG"; echo "config did not validate; restored from $backup" >&2; return 1
   fi
   echo "$name" > "$SESSION/preset"
+  # Fixed limits are the user's chosen speed: careful mode stays off while
+  # they are in force (campaign-session.sh reads session/fixed-limits).
+  if [ "$ahead" != - ]; then
+    echo "$ahead $parallel" > "$SESSION/fixed-limits"
+    rm -f "$SESSION/careful" "$SESSION/limits-before" "$SESSION/ramp" "$SESSION/ramp-at"
+  else
+    rm -f "$SESSION/fixed-limits"
+  fi
   echo "preset $name written (backup $backup)"
   [ "$restart" = 1 ] && [ -n "$C" ] || { echo "no restart: a running driver keeps its old settings until wrap-up and start"; return 0; }
   if [ -f "$SESSION/driver.pid" ] && kill -0 "$(cat "$SESSION/driver.pid")" 2>/dev/null; then
-    scripts/campaign-session.sh wrap-up "$C" | tail -n 2
+    # A drafting tick can run for many minutes; wrap-up exits 5 while it
+    # does. Retry until the tick is done (up to 30 min): a start beside the
+    # old driver would find it running and keep the old settings.
+    local tries=0
+    until scripts/campaign-session.sh wrap-up "$C" | tail -n 2; [ "${PIPESTATUS[0]}" = 0 ]; do
+      tries=$((tries + 1))
+      [ "$tries" -ge 60 ] && { echo "the tick still runs after 30 min: run wrap-up and start by hand" >&2; return 1; }
+      sleep 30
+    done
     scripts/campaign-session.sh start "$C" | tail -n 3
   else
     echo "no driver runs; the next start uses $name"

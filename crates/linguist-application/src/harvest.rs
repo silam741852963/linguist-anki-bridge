@@ -181,6 +181,9 @@ pub struct ScanRequest<'a> {
     pub purpose: &'a str,
     /// Every note of the purpose's deck, as Anki holds it.
     pub deck: &'a [DeckNote],
+    /// The notes of the collection's other decks: their words count as known
+    /// too (a word with a card in any deck needs no new one).
+    pub other_decks: &'a [DeckNote],
     pub jmdict: Option<&'a Jmdict>,
     pub full: bool,
     /// At most this many changed notes are read in this run.
@@ -239,7 +242,7 @@ pub fn scan(store: &mut Store, request: &ScanRequest) -> Result<ScanSummary> {
     // Known words: every deck note's word, every applied document's forms,
     // and the words the user marked.
     let mut known = Known::default();
-    for note in request.deck {
+    for note in request.deck.iter().chain(request.other_decks) {
         let word = crate::revamp::visible_text_of(&note.expression);
         known.insert(&word);
         // A deck word of one token is also known by its reading, so a kana

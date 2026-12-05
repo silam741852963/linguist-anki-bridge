@@ -10,11 +10,17 @@ pub enum Resource {
     CollectionWriter(Uuid),
     /// One campaign tick at a time (WP-24).
     Campaign(Uuid),
+    /// A campaign's write lane run by itself (`campaign run --lanes write`),
+    /// beside a drafting tick that holds `Campaign`.
+    CampaignWrite(Uuid),
 }
 impl Resource {
     fn key(&self) -> Result<String> {
         match self {
-            Self::JobWorker(id) | Self::CollectionWriter(id) | Self::Campaign(id)
+            Self::JobWorker(id)
+            | Self::CollectionWriter(id)
+            | Self::Campaign(id)
+            | Self::CampaignWrite(id)
                 if id.is_nil() =>
             {
                 Err("INVALID_LEASE_RESOURCE".into())
@@ -22,6 +28,7 @@ impl Resource {
             Self::JobWorker(id) => Ok(format!("job:{id}")),
             Self::CollectionWriter(id) => Ok(format!("writer:{id}")),
             Self::Campaign(id) => Ok(format!("campaign:{id}")),
+            Self::CampaignWrite(id) => Ok(format!("campaign-write:{id}")),
         }
     }
 }

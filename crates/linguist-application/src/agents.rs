@@ -85,7 +85,100 @@ pub fn chain(settings: &Effective) -> Result<Vec<Provider>, String> {
             providers.push(provider);
         }
     }
+    // Which provider drafts first is chosen from the usage windows each one
+    // last reported (see `usage_order`); local providers keep their place.
+    let environment: BTreeMap<String, String> = std::env::vars().collect();
+    usage_order(&mut providers, settings, &environment);
     Ok(providers)
+}
+
+/// How many five-hour windows of work a weekly window is worth.
+const WINDOWS_PER_WEEK: f64 = 10.0;
+
+/// Orders the external providers (Codex, Claude Code) of a chain so that
+/// capacity about to expire is used first:
+///
+/// 1. A provider close to its weekly limit (`llm.agents.weekly_guard_percent`)
+///    goes last until its week resets.
+/// 2. Of the others, the one with the most unused share per hour before a
+///    window resets drafts first: its five-hour window (up to its
+///    `max_window_percent`) and its weekly window (up to the guard) both
+///    count, so a week ending soon with room left beats a fresh week.
+///
+/// A window that already reset counts as empty. Without any report the
+/// configured order stays (the sort is stable). `llm.agents.auto_order =
+/// false` keeps the configured order. Local providers keep their position.
+fn usage_order(
+    providers: &mut [Provider],
+    settings: &Effective,
+    environment: &BTreeMap<String, String>,
+) {
+    if settings
+        .values
+        .get("llm.agents.auto_order")
+        .and_then(Value::as_bool)
+        == Some(false)
+    {
+        return;
+    }
+    let slots: Vec<usize> = (0..providers.len())
+        .filter(|i| matches!(providers[*i], Provider::Codex | Provider::ClaudeCode))
+        .collect();
+    let mut external: Vec<Provider> = slots.iter().map(|i| providers[*i]).collect();
+    external.sort_by(|a, b| {
+        let key = |p: &Provider| {
+            (
+                weekly_near_limit(*p, settings, environment),
+                unused_per_hour(*p, settings, environment),
+            )
+        };
+        let (ka, kb) = (key(a), key(b));
+        ka.0.cmp(&kb.0).then(kb.1.total_cmp(&ka.1))
+    });
+    for (slot, provider) in slots.into_iter().zip(external) {
+        providers[slot] = provider;
+    }
+}
+
+/// The unused share per hour of the provider's windows added up, in
+/// five-hour windows (a weekly window counts `WINDOWS_PER_WEEK` of them):
+/// what would be lost if it were not drafted with now.
+fn unused_per_hour(
+    provider: Provider,
+    settings: &Effective,
+    environment: &BTreeMap<String, String>,
+) -> f64 {
+    let Some(path) = window_path(provider, settings, environment) else {
+        return 0.0;
+    };
+    let window: Value = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or(Value::Null);
+    let at = now();
+    let hours = |resets: Option<u64>, whole: f64| match resets {
+        Some(r) if r > at => ((r - at) as f64 / 3600.0).max(0.25),
+        _ => whole,
+    };
+    let five_cap = window_limit(provider, settings).unwrap_or(100.0);
+    let five_used = match window["resets_at"].as_u64() {
+        Some(r) if r > at => window["used_percent"].as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let five = (five_cap - five_used).max(0.0) / 100.0 / hours(window["resets_at"].as_u64(), 5.0);
+    let week_cap = match weekly_guard(settings) {
+        guard if guard > 0.0 => guard,
+        _ => 100.0,
+    };
+    let week_used = match window["weekly_resets_at"].as_u64() {
+        Some(r) if r > at => window["weekly_percent"].as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    };
+    // A weekly point is worth about ten five-hour points: a week holds many
+    // windows, and a lost week is lost for good.
+    let week = (week_cap - week_used).max(0.0) / 100.0 * WINDOWS_PER_WEEK
+        / hours(window["weekly_resets_at"].as_u64(), 168.0);
+    five + week
 }
 
 /// The supplement JSON one external provider produced, with what identifies it.
@@ -443,19 +536,38 @@ fn budget_spent(
 }
 
 /// `llm.agents.codex.max_window_percent` or
-/// `llm.agents.claude_code.max_window_percent`, when set.
+/// `llm.agents.claude_code.max_window_percent`, when set. The provider that
+/// also runs the campaign's manager session (`llm.agents.manager`) never gets
+/// more than `llm.agents.manager_window_ceiling_percent` of its five-hour
+/// window, whatever the setting says (0 or a larger value included): the
+/// manager needs the rest to watch and steer the run.
 fn window_limit(provider: Provider, settings: &Effective) -> Option<f64> {
     let key = match provider {
         Provider::Codex => "llm.agents.codex.max_window_percent",
         Provider::ClaudeCode => "llm.agents.claude_code.max_window_percent",
         _ => return None,
     };
-    settings
+    let configured = settings
         .values
         .get(key)
         .and_then(Value::as_u64)
         .filter(|percent| *percent > 0)
-        .map(|percent| percent as f64)
+        .map(|percent| percent as f64);
+    let manager = settings
+        .values
+        .get("llm.agents.manager")
+        .and_then(Value::as_str)
+        .unwrap_or("claude_code");
+    let ceiling = settings
+        .values
+        .get("llm.agents.manager_window_ceiling_percent")
+        .and_then(Value::as_u64)
+        .filter(|percent| *percent > 0)
+        .map(|percent| percent as f64);
+    match (Provider::parse(manager) == Some(provider), ceiling) {
+        (true, Some(ceiling)) => Some(configured.map_or(ceiling, |c| c.min(ceiling))),
+        _ => configured,
+    }
 }
 
 /// `<storage.state_dir>/agents/window-<provider>.json`: the share of the
@@ -499,12 +611,25 @@ fn record_claude_window(
     let Some((used, resets)) = found else {
         return;
     };
+    // The seven-day window rides in the same event when Claude reports it.
+    let weekly = String::from_utf8_lossy(stdout)
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|event| event["type"] == "rate_limit_event")
+        .find_map(|event| {
+            let seven = event["rate_limit_info"]["unifiedWindows"]["seven_day"].clone();
+            Some((
+                seven["utilization"].as_f64()? * 100.0,
+                seven["resetsAt"].as_u64()?,
+            ))
+        });
     if let Some(path) = window_path(Provider::ClaudeCode, settings, environment) {
         let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/")));
-        let _ = std::fs::write(
-            &path,
-            json!({"used_percent": used, "resets_at": resets, "at": now()}).to_string(),
-        );
+        let mut body = json!({"used_percent": used, "resets_at": resets, "at": now()});
+        keep_weekly(&path, &mut body, weekly);
+        keep_step(&path, &mut body);
+        let _ = std::fs::write(&path, body.to_string());
     }
 }
 
@@ -571,14 +696,18 @@ fn record_window(stdout: &[u8], settings: &Effective, environment: &BTreeMap<Str
             _ => None,
         }
     }
-    let Some(primary) = text
+    let Some(limits) = text
         .lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find_map(|v| find(&v).map(|r| r["primary"].clone()))
+        .find_map(|v| find(&v).cloned())
     else {
         return;
     };
+    let primary = limits["primary"].clone();
+    let weekly = limits["secondary"]["used_percent"]
+        .as_f64()
+        .zip(limits["secondary"]["resets_at"].as_u64());
     let (Some(used), Some(resets)) = (
         primary["used_percent"].as_f64(),
         primary["resets_at"].as_u64(),
@@ -587,10 +716,51 @@ fn record_window(stdout: &[u8], settings: &Effective, environment: &BTreeMap<Str
     };
     if let Some(path) = window_path(Provider::Codex, settings, environment) {
         let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/")));
-        let _ = std::fs::write(
-            &path,
-            json!({"used_percent": used, "resets_at": resets, "at": now()}).to_string(),
-        );
+        let mut body = json!({"used_percent": used, "resets_at": resets, "at": now()});
+        keep_weekly(&path, &mut body, weekly);
+        keep_step(&path, &mut body);
+        let _ = std::fs::write(&path, body.to_string());
+    }
+}
+
+/// `step_percent`: how much of the five-hour window one finished call adds,
+/// on average (each call's report is the window's running total, so the
+/// change since the previous report is about one call's share). Kept while
+/// the window lasts; a new window keeps the last estimate.
+fn keep_step(path: &Path, body: &mut Value) {
+    let Some(old) = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return;
+    };
+    let previous = old["step_percent"].as_f64();
+    let same_window = old["resets_at"] == body["resets_at"];
+    let delta = match (old["used_percent"].as_f64(), body["used_percent"].as_f64()) {
+        (Some(before), Some(after)) if same_window && after >= before => Some(after - before),
+        _ => None,
+    };
+    let step = match (previous, delta) {
+        (Some(previous), Some(delta)) => Some(previous * 0.8 + delta * 0.2),
+        (None, Some(delta)) => Some(delta),
+        (previous, None) => previous,
+    };
+    if let Some(step) = step {
+        body["step_percent"] = json!((step * 1000.0).round() / 1000.0);
+    }
+}
+
+/// The weekly share a run reported goes into the window file; a run that
+/// reported none keeps the last one while its week lasts.
+fn keep_weekly(path: &Path, body: &mut Value, weekly: Option<(f64, u64)>) {
+    let kept = weekly.or_else(|| {
+        let old: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        let resets = old["weekly_resets_at"].as_u64().filter(|r| *r > now())?;
+        Some((old["weekly_percent"].as_f64()?, resets))
+    });
+    if let Some((used, resets)) = kept {
+        body["weekly_percent"] = json!(used);
+        body["weekly_resets_at"] = json!(resets);
     }
 }
 
@@ -607,13 +777,65 @@ fn window_spent(
             .ok()?;
     let used = window["used_percent"].as_f64()?;
     let resets = window["resets_at"].as_u64()?;
-    (used >= limit && resets > now()).then(|| Cooldown {
+    // Calls already running add to the window after the check: with
+    // `llm.agents.parallel` of them, a 65% cap ended at 73%. Below 100%
+    // (where the provider itself stops), stop starting calls once those
+    // in flight would reach the cap; never more than a quarter of it early.
+    let parallel = settings
+        .values
+        .get("llm.agents.parallel")
+        .and_then(Value::as_u64)
+        .unwrap_or(1)
+        .max(1) as f64;
+    let margin = if limit < 100.0 {
+        (window["step_percent"].as_f64().unwrap_or(0.0) * parallel).min(limit / 4.0)
+    } else {
+        0.0
+    };
+    (used + margin >= limit && resets > now()).then(|| Cooldown {
         until: resets,
         said: format!(
-            "its own usage limit: {used}% of its five-hour window used (llm.agents.{}.max_window_percent {limit})",
+            "its own usage limit: {used}% of its five-hour window used, about {margin:.1}% more in flight (llm.agents.{}.max_window_percent {limit})",
             provider.name()
         ),
     })
+}
+
+/// `llm.agents.weekly_guard_percent`: the share of its weekly limit from
+/// which a provider moves to the end of the chain (0 = never).
+fn weekly_guard(settings: &Effective) -> f64 {
+    settings
+        .values
+        .get("llm.agents.weekly_guard_percent")
+        .and_then(Value::as_u64)
+        .unwrap_or(80) as f64
+}
+
+/// The provider's weekly window, as it last reported it, is as full as
+/// `llm.agents.weekly_guard_percent` and has not reset yet.
+fn weekly_near_limit(
+    provider: Provider,
+    settings: &Effective,
+    environment: &BTreeMap<String, String>,
+) -> bool {
+    let guard = weekly_guard(settings);
+    if guard <= 0.0 || !matches!(provider, Provider::Codex | Provider::ClaudeCode) {
+        return false;
+    }
+    let Some(path) = window_path(provider, settings, environment) else {
+        return false;
+    };
+    let window: Value = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or(Value::Null);
+    match (
+        window["weekly_percent"].as_f64(),
+        window["weekly_resets_at"].as_u64(),
+    ) {
+        (Some(used), Some(resets)) => used >= guard && resets > now(),
+        _ => false,
+    }
 }
 
 /// Keep a draft the validation refused, with its error, in
@@ -823,16 +1045,30 @@ fn run(
     }
     if !status.success() {
         // The agent's own last words (bounded) say why: login, quota, flags.
+        // A usage limit wins wherever it is said: codex-cli 0.174 ends stderr
+        // with an approval warning and reports the limit in its JSON on
+        // stdout, so the last line alone made the limit a plain failure and
+        // spent three drafts per note (WP-24 1695).
+        let text = |bytes: &Vec<u8>| String::from_utf8_lossy(bytes).into_owned();
+        let bounded = |line: &str| line.trim().chars().take(300).collect::<String>();
         let said = [&stderr, &stdout]
             .iter()
-            .filter_map(|bytes| {
-                String::from_utf8_lossy(bytes)
+            .find_map(|bytes| {
+                text(bytes)
                     .lines()
                     .rev()
-                    .find(|line| !line.trim().is_empty())
-                    .map(|line| line.trim().chars().take(300).collect::<String>())
+                    .find(|line| usage_limited(line))
+                    .map(&bounded)
             })
-            .next()
+            .or_else(|| {
+                [&stderr, &stdout].iter().find_map(|bytes| {
+                    text(bytes)
+                        .lines()
+                        .rev()
+                        .find(|line| !line.trim().is_empty())
+                        .map(&bounded)
+                })
+            })
             .unwrap_or_default();
         return Err(format!("AGENT_FAILED: exit {:?}: {said}", status.code()));
     }
@@ -1095,6 +1331,10 @@ fn codex(
         "include_apps_instructions=false",
         "project_doc_max_bytes=0",
         "web_search=\"disabled\"",
+        // codex-cli 0.174 warns on every run when the user's own setting asks
+        // a human to approve, and that warning ended stderr, hiding the usage
+        // limit (WP-24 1695). A read-only draft never asks.
+        "approval_policy=\"never\"",
     ] {
         command.args(["-c", setting]);
     }
@@ -1337,6 +1577,7 @@ mod tests {
             tuned.contains("-c model_reasoning_effort=\"low\""),
             "{tuned}"
         );
+        assert!(tuned.contains("-c approval_policy=\"never\""), "{tuned}");
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -1348,11 +1589,20 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let script = directory.join("codex");
         let calls = directory.join("calls.txt");
-        // Answers its usage limit and counts its runs (shell builtins only).
+        // Answers its usage limit and counts its runs (shell builtins only),
+        // as codex-cli 0.174 does: the limit in its JSON on stdout, and an
+        // approval warning as the last line on stderr (WP-24 1695).
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\necho run >> '{}'\necho \"ERROR: You've hit your usage limit.\" >&2\nexit 1\n",
+                r#"#!/bin/sh
+[ "$1" = --version ] && exit 0
+echo run >> '{}'
+echo 'WARNING: This thread is configured to ask a human for approval.' >&2
+echo '{{"type":"turn.failed","error":{{"message":"You hit your usage limit. Try again later."}}}}'
+echo '- To disable approval prompts for this and future turns, pass --config.' >&2
+exit 1
+"#,
                 calls.display()
             ),
         )
@@ -1499,6 +1749,61 @@ mod tests {
     }
 
     #[test]
+    fn calls_in_flight_stop_a_capped_provider_before_its_cap() {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let directory =
+            std::env::temp_dir().join(format!("lab-window-step-{}", uuid::Uuid::new_v4()));
+        let env = BTreeMap::new();
+        let mut settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        settings.values.insert(
+            "storage.state_dir".into(),
+            json!(directory.join("state").display().to_string()),
+        );
+        let path = window_path(Provider::ClaudeCode, &settings, &env).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let resets = now() + 3600;
+        // Each finished call reports the window's running total.
+        for used in [50.0, 51.0, 52.0, 53.0] {
+            let mut body = json!({"used_percent": used, "resets_at": resets, "at": now()});
+            keep_step(&path, &mut body);
+            std::fs::write(&path, body.to_string()).unwrap();
+        }
+        let window: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(window["step_percent"], json!(1.0), "one point per call");
+        settings.values.insert(
+            "llm.agents.claude_code.max_window_percent".into(),
+            json!(65),
+        );
+        settings
+            .values
+            .insert("llm.agents.parallel".into(), json!(8));
+        // 53% used, 8 calls of about 1% each in flight: 61% < 65%, drafts.
+        assert!(window_spent(Provider::ClaudeCode, &settings, &env).is_none());
+        settings
+            .values
+            .insert("llm.agents.parallel".into(), json!(12));
+        // 12 in flight would end at 65%: stop now.
+        let spent = window_spent(Provider::ClaudeCode, &settings, &env).unwrap();
+        assert_eq!(spent.until, resets);
+        // A new window keeps the estimate but does not count the reset as a step.
+        let mut body = json!({"used_percent": 2.0, "resets_at": resets + 18000, "at": now()});
+        keep_step(&path, &mut body);
+        assert_eq!(body["step_percent"], json!(1.0));
+        // At 100% the provider itself stops: no early stop.
+        settings.values.insert(
+            "llm.agents.claude_code.max_window_percent".into(),
+            json!(100),
+        );
+        assert!(window_spent(Provider::ClaudeCode, &settings, &env).is_none());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn claude_cools_down_once_its_own_window_is_as_full_as_allowed() {
         use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
         let directory =
@@ -1540,6 +1845,173 @@ mod tests {
         );
         assert!(cooling(Provider::ClaudeCode, &settings, &env).is_none());
         let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_provider_near_its_weekly_limit_drafts_last() {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let directory = std::env::temp_dir().join(format!("lab-weekly-{}", uuid::Uuid::new_v4()));
+        let env = BTreeMap::new();
+        let mut settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        settings.values.insert(
+            "storage.state_dir".into(),
+            json!(directory.display().to_string()),
+        );
+        settings
+            .values
+            .insert("llm.provider".into(), json!("codex"));
+        settings
+            .values
+            .insert("llm.fallback".into(), json!(["claude_code"]));
+        settings.values.insert(
+            "llm.agents.claude_code.max_window_percent".into(),
+            json!(65),
+        );
+        let first = |settings: &Effective| chain(settings).unwrap()[0];
+        assert_eq!(first(&settings), Provider::Codex);
+        // Codex reports 85% of its week: Claude Code goes first.
+        let path = window_path(Provider::Codex, &settings, &env).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let resets = now() + 86_400;
+        std::fs::write(
+            &path,
+            json!({"used_percent": 5.0, "resets_at": now() + 3600, "at": now(),
+                   "weekly_percent": 85.0, "weekly_resets_at": resets})
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(first(&settings), Provider::ClaudeCode);
+        assert_eq!(
+            chain(&settings).unwrap(),
+            [Provider::ClaudeCode, Provider::Codex]
+        );
+        // Guard 0 never moves; a week that reset no longer counts.
+        settings
+            .values
+            .insert("llm.agents.weekly_guard_percent".into(), json!(0));
+        assert_eq!(first(&settings), Provider::Codex);
+        settings
+            .values
+            .insert("llm.agents.weekly_guard_percent".into(), json!(80));
+        std::fs::write(
+            &path,
+            json!({"used_percent": 5.0, "resets_at": now() + 3600, "at": now(),
+                   "weekly_percent": 85.0, "weekly_resets_at": now() - 5})
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(first(&settings), Provider::Codex);
+        // A run that reports no weekly share keeps the known one while its week lasts.
+        let mut body = json!({"used_percent": 6.0});
+        std::fs::write(
+            &path,
+            json!({"weekly_percent": 90.0, "weekly_resets_at": resets}).to_string(),
+        )
+        .unwrap();
+        keep_weekly(&path, &mut body, None);
+        assert_eq!(body["weekly_percent"], json!(90.0));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_provider_whose_capacity_expires_first_drafts_first() {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let directory = std::env::temp_dir().join(format!("lab-order-{}", uuid::Uuid::new_v4()));
+        let env = BTreeMap::new();
+        let mut settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        settings.values.insert(
+            "storage.state_dir".into(),
+            json!(directory.display().to_string()),
+        );
+        settings
+            .values
+            .insert("llm.provider".into(), json!("codex"));
+        settings
+            .values
+            .insert("llm.fallback".into(), json!(["claude_code"]));
+        let paths: Vec<(Provider, PathBuf)> = [Provider::Codex, Provider::ClaudeCode]
+            .into_iter()
+            .map(|p| (p, window_path(p, &settings, &env).unwrap()))
+            .collect();
+        let write = move |provider: Provider, five: f64, week: f64, week_hours: u64| {
+            let path = paths
+                .iter()
+                .find(|(p, _)| *p == provider)
+                .unwrap()
+                .1
+                .clone();
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                path,
+                json!({"used_percent": five, "resets_at": now() + 3600, "at": now(),
+                       "weekly_percent": week, "weekly_resets_at": now() + week_hours * 3600})
+                .to_string(),
+            )
+            .unwrap();
+        };
+        // No report: the configured order.
+        assert_eq!(chain(&settings).unwrap()[0], Provider::Codex);
+        // Claude's week ends in an hour with 40% left; Codex's week has days left.
+        write(Provider::ClaudeCode, 10.0, 40.0, 1);
+        write(Provider::Codex, 10.0, 2.0, 160);
+        assert_eq!(chain(&settings).unwrap()[0], Provider::ClaudeCode);
+        // Switched off: the configured order.
+        settings
+            .values
+            .insert("llm.agents.auto_order".into(), json!(false));
+        assert_eq!(chain(&settings).unwrap()[0], Provider::Codex);
+        settings
+            .values
+            .insert("llm.agents.auto_order".into(), json!(true));
+        // Claude near its weekly limit goes last whatever its hourly share.
+        write(Provider::ClaudeCode, 10.0, 85.0, 1);
+        assert_eq!(chain(&settings).unwrap()[0], Provider::Codex);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_manager_provider_keeps_room_in_its_window() {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let mut settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        // Unset: the manager's provider is held to the ceiling (80), the other is free.
+        assert_eq!(window_limit(Provider::ClaudeCode, &settings), Some(80.0));
+        assert_eq!(window_limit(Provider::Codex, &settings), None);
+        // A lower setting wins; a higher one is cut.
+        settings.values.insert(
+            "llm.agents.claude_code.max_window_percent".into(),
+            json!(65),
+        );
+        assert_eq!(window_limit(Provider::ClaudeCode, &settings), Some(65.0));
+        settings.values.insert(
+            "llm.agents.claude_code.max_window_percent".into(),
+            json!(100),
+        );
+        assert_eq!(window_limit(Provider::ClaudeCode, &settings), Some(80.0));
+        // The manager can be Codex instead; 0 switches the ceiling off.
+        settings
+            .values
+            .insert("llm.agents.manager".into(), json!("codex"));
+        assert_eq!(window_limit(Provider::ClaudeCode, &settings), Some(100.0));
+        assert_eq!(window_limit(Provider::Codex, &settings), Some(80.0));
+        settings
+            .values
+            .insert("llm.agents.manager_window_ceiling_percent".into(), json!(0));
+        assert_eq!(window_limit(Provider::Codex, &settings), None);
     }
 
     #[test]

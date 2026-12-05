@@ -903,6 +903,45 @@ fn campaign_policy_decides_only_what_the_user_preferences_settle() {
             "IMAGE_NOT_CLASSIFIED".into()
         ])
     );
+
+    // A role recorded for an image answers its classification review (1442:
+    // the agent set ダウンロード's icon as the picture, and the review still
+    // sent the note back to it).
+    let digest = format!("{:064x}", 3);
+    let classification = |plan: &PlanRevision| {
+        let template = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [{
+            "document_id": plan.documents[0].id,
+            "issue_id": format!("IMAGE_CLASSIFICATION_REVIEW:{source}:{digest}"),
+            "input_digest": "d", "choice": null,
+            "options": {"issue": {"code": "IMAGE_CLASSIFICATION_REVIEW", "field": format!("ocr:{digest}"), "source_refs": [source]},
+                "templates": [{"choice": {"decision": "source_content_verified", "value": {"source_id": source, "evidence_ids": []}}}]}}]});
+        policy::fill(&policy, plan, &template).unwrap()
+    };
+    assert_eq!(classification(&plan).undecided.len(), 1);
+    plan.documents[0]
+        .reviews
+        .push(linguist_core::records::ReviewDecision {
+            id: uuid::Uuid::new_v4(),
+            issue_id: "SOURCE_MEDIA_CONTENT_REVIEW:paste-1.jpg".into(),
+            input_digest: "d".into(),
+            actor: "claude-agent".into(),
+            created_at: "unix-seconds:1".into(),
+            choice: ReviewChoice::SourceMediaRole {
+                source_id: source,
+                asset_digest: digest.clone(),
+                original_filename: "paste-1.jpg".into(),
+                evidence_id: uuid::Uuid::new_v4(),
+                role: MediaRole::Picture,
+                attribution: String::new(),
+                license: None,
+            },
+        });
+    let filled = classification(&plan);
+    assert!(filled.undecided.is_empty());
+    assert_eq!(
+        filled.batch.unwrap()["decisions"][0]["choice"]["decision"],
+        "source_content_verified"
+    );
 }
 
 /// WP-24: a generated collocation list that names the word itself is
@@ -1212,6 +1251,51 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
         vocab.dictionary[0].metadata.insert(
             format!("sense:{second}:raw_json"),
             vec![r#"{"info":["esp. 遭う when in kanji"]}"#.into()],
+        );
+    }
+    // WP-24 (どうか, そう, いいね): a note written in kana alone takes the sense
+    // the dictionary writes in kana (如何か "please", labelled "Usually
+    // written using kana alone"), not 銅貨 "copper coin" that comes first.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        vocab.dictionary[0].forms = vec!["銅貨".into()];
+        let at = vocab.dictionary[0]
+            .senses
+            .iter()
+            .position(|s| s.key == second)
+            .unwrap();
+        vocab.dictionary[0].senses[at].labels = vec!["Usually written using kana alone".into()];
+        assert_eq!(
+            pick(&plan, templates("copper coin", "please")),
+            json!(second),
+            "the kana-written sense"
+        );
+        // Written in kanji, dictionary order stands.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "銅貨".into();
+        assert_eq!(
+            pick(&plan, templates("copper coin", "please")),
+            json!(first)
+        );
+        // An auxiliary use written in kana (そう "appearing that") is not taken.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.dictionary[0].senses[at].labels = vec![
+            "Auxiliary".into(),
+            "Usually written using kana alone".into(),
+        ];
+        assert_eq!(
+            pick(&plan, templates("copper coin", "appearing that")),
+            json!(first)
         );
     }
     // WP-24 (414, 桁): a sense already chosen (by the agent) stays when its

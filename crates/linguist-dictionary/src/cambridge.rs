@@ -1,10 +1,12 @@
 //! Cambridge Dictionary entry pages (`cambridge-html-v1`) as inert evidence.
 //!
 //! American English first: the American dictionary block (`cacd`) supplies the
-//! entries, senses, US IPA and US audio. Every other block on the page (for
-//! example the British `cald4`) only adds word-level extras by part of speech:
-//! synonyms, related words, SMART Vocabulary and illustrations. Page text is
-//! read with fixed selectors; links and scripts are never followed.
+//! entries, senses, US IPA and US audio. The British learner's block (`cald4`)
+//! adds the senses the American one lacks (up to three per part of speech,
+//! each its own entry; a reworded sense is left out), and every other block
+//! adds word-level extras by part of speech: synonyms, related words, SMART
+//! Vocabulary and illustrations. Page text is read with fixed selectors;
+//! links and scripts are never followed.
 use crate::{DictionaryPage, Error};
 use linguist_core::{DictionaryEntry, Example, Language, Provenance, Sense, canonical};
 use scraper::{ElementRef, Html, Selector};
@@ -103,6 +105,99 @@ struct Extras {
     irregular: Vec<String>,
 }
 const CEFR: [&str; 6] = ["A1", "A2", "B1", "B2", "C1", "C2"];
+/// Senses another block may add to one part of speech the primary block
+/// covers, so the Meaning stays a short list.
+const MAX_EXTRA_SENSES: usize = 3;
+
+/// Words that carry no meaning of their own in a definition.
+const DEFINITION_STOPWORDS: [&str; 54] = [
+    "a",
+    "an",
+    "the",
+    "of",
+    "or",
+    "and",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "that",
+    "which",
+    "is",
+    "are",
+    "be",
+    "been",
+    "used",
+    "from",
+    "its",
+    "it",
+    "at",
+    "by",
+    "as",
+    "not",
+    "can",
+    "where",
+    "when",
+    "like",
+    "also",
+    "something",
+    "someone",
+    "very",
+    "often",
+    "usually",
+    "especially",
+    "esp",
+    "this",
+    "who",
+    "has",
+    "have",
+    "their",
+    "your",
+    "one",
+    "about",
+    "they",
+    "them",
+    "you",
+    "those",
+    "these",
+    "was",
+    "were",
+    "what",
+    "some",
+];
+
+/// The meaning-bearing words of a definition, cut to four letters so that
+/// store and storing, or elephant and elephant's, count as one word.
+fn definition_words(definition: &str) -> Vec<String> {
+    let mut words: Vec<String> = definition
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 1 && !DEFINITION_STOPWORDS.contains(w))
+        .map(|w| w.chars().take(4).collect())
+        .collect();
+    words.sort();
+    words.dedup();
+    words
+}
+
+/// True when `other` (another block's definition) says what `primary`
+/// already says, in other words: more than half of the shorter one's
+/// meaning-bearing words are in both. The American and British blocks word
+/// one sense differently ("an elephant's nose, which is like a long tube"
+/// and "the long, tube-shaped nose of an elephant"), and one may add a
+/// clause the other lacks ("..., often when travelling or going to live in
+/// a new place").
+fn same_sense(primary: &str, other: &str) -> bool {
+    let theirs = definition_words(other);
+    let ours = definition_words(primary);
+    let shorter = theirs.len().min(ours.len());
+    if shorter == 0 {
+        return true;
+    }
+    let shared = theirs.iter().filter(|w| ours.contains(w)).count();
+    shared * 2 > shorter
+}
 fn merge(into: &mut Vec<String>, values: Vec<String>) {
     for value in values {
         if !into.contains(&value) && into.len() < MAX_WORDS {
@@ -235,6 +330,12 @@ pub fn parse_page(
         .unwrap_or_else(|| request.clone());
     let mut entries = Vec::new();
     let mut covered: Vec<String> = Vec::new();
+    // The primary block's (headword, part of speech, definition) triples, so
+    // another block's sense of a covered part of speech is kept only when it
+    // says something the primary block does not.
+    let mut primary: Vec<(String, String, String)> = Vec::new();
+    // British-only senses kept per part of speech.
+    let mut extra_senses: BTreeMap<String, usize> = BTreeMap::new();
     for (rank, block) in blocks.iter().enumerate() {
         let mut found_here: Vec<String> = Vec::new();
         for entry in block.select(&select(ENTRY)) {
@@ -245,7 +346,24 @@ pub fn parse_page(
                 continue;
             };
             let pos = part_of_speech(entry);
-            if rank > 0 && (covered.contains(&pos) || pos.is_empty()) {
+            if rank > 0 && pos.is_empty() {
+                continue;
+            }
+            // Another block's entry of a part of speech the primary block
+            // covers adds only the senses that block lacks (trunk: the
+            // British "main part of a blood vessel or nerve"), each as its
+            // own entry so the Meaning lists every one.
+            // Only the British learner's dictionary (`cald4`) adds senses;
+            // the business block (`cbed`) rewords the same ones.
+            let supplement = rank > 0 && covered.contains(&pos);
+            if supplement && id(block) != "cald4" {
+                continue;
+            }
+            if supplement
+                && !primary
+                    .iter()
+                    .any(|(h, p, _)| *p == pos && h.eq_ignore_ascii_case(&headword))
+            {
                 continue;
             }
             found_here.push(pos.clone());
@@ -265,6 +383,20 @@ pub fn parse_page(
                         continue;
                     };
                     let definition = definition.trim_end_matches(':').trim().to_owned();
+                    if supplement
+                        && (primary.iter().any(|(h, p, d)| {
+                            *p == pos
+                                && h.eq_ignore_ascii_case(&headword)
+                                && same_sense(d, &definition)
+                        }) || extra_senses.get(&pos).copied().unwrap_or(0) >= MAX_EXTRA_SENSES)
+                    {
+                        continue;
+                    }
+                    if supplement {
+                        *extra_senses.entry(pos.clone()).or_default() += 1;
+                    } else if rank == 0 {
+                        primary.push((headword.clone(), pos.clone(), definition.clone()));
+                    }
                     let mut labels = vec![];
                     if !pos.is_empty() {
                         labels.push(pos.clone());
@@ -358,16 +490,23 @@ pub fn parse_page(
                     }
                 }
             }
-            entries.push(DictionaryEntry {
-                provider: PROVIDER.into(),
-                source_url: source.to_string(),
-                language: target.clone(),
-                forms: vec![headword],
-                readings: vec![],
-                senses,
-                metadata,
-                related_entries: slot.map(|s| s.related.clone()).unwrap_or_default(),
-            });
+            let groups: Vec<Vec<Sense>> = if supplement {
+                senses.into_iter().map(|sense| vec![sense]).collect()
+            } else {
+                vec![senses]
+            };
+            for senses in groups {
+                entries.push(DictionaryEntry {
+                    provider: PROVIDER.into(),
+                    source_url: source.to_string(),
+                    language: target.clone(),
+                    forms: vec![headword.clone()],
+                    readings: vec![],
+                    senses,
+                    metadata: metadata.clone(),
+                    related_entries: slot.map(|s| s.related.clone()).unwrap_or_default(),
+                });
+            }
         }
         covered.extend(found_here);
     }

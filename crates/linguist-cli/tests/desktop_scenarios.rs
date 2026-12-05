@@ -1248,6 +1248,59 @@ fn wait_for_profile(desktop: &Desktop, profile: &str) {
 /// edit after approval each stop the write before any effect.
 #[test]
 #[ignore = "needs Anki desktop and the AnkiConnect zip; the cli-dev release check runs it"]
+fn batched_note_read_matches_single_reads() {
+    let s = Scenario::with(
+        "batchread",
+        "japanese_vocab",
+        Some("Japanese::Vocab"),
+        false,
+        &[],
+    );
+    let first = s.desktop.add_note(
+        "Basic",
+        "Default",
+        json!({"Front": "走る", "Back": "to run"}),
+        &["lab_batch_read"],
+    );
+    let second = s.desktop.add_note(
+        "Basic",
+        "Default",
+        json!({"Front": "歩く", "Back": "to walk"}),
+        &[],
+    );
+    s.desktop.study(second);
+    // One read for several notes, in request order, a missing note as null.
+    let batch = s.desktop.call(
+        "labInspect",
+        json!({"kind": "notes", "note_ids": [second, 1, first],
+               "session_epoch": s.desktop.epoch()}),
+    );
+    let batch = batch.as_array().expect("a list");
+    assert_eq!(batch.len(), 3, "{batch:?}");
+    assert_eq!(batch[0], s.desktop.note(second));
+    assert!(batch[1].is_null(), "an unknown note ID reads as null");
+    assert_eq!(batch[2], s.desktop.note(first));
+    // The size cap and shape are enforced by the companion itself.
+    let too_many: Vec<i64> = (1..=201).collect();
+    let refused = s.desktop.try_call(
+        "labInspect",
+        json!({"kind": "notes", "note_ids": too_many, "session_epoch": s.desktop.epoch()}),
+    );
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("BRIDGE_INSPECT_INVALID")),
+        "{refused:?}"
+    );
+    let refused = s.desktop.try_call(
+        "labInspect",
+        json!({"kind": "notes", "note_ids": "7", "session_epoch": s.desktop.epoch()}),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+#[ignore = "needs Anki desktop and the AnkiConnect zip; the cli-dev release check runs it"]
 fn identity_and_preconditions_block_writes() {
     let mut s = Scenario::with(
         "identity",

@@ -112,10 +112,10 @@ fn deck_name(
 /// Word, else the first field.
 fn deck_notes(
     settings: &linguist_config::Effective,
-    deck: &str,
+    query: &str,
 ) -> Result<Vec<harvest::DeckNote>, String> {
     let client = crate::anki_client(settings)?;
-    let ids = client.find_notes(&linguist_anki::deck_query(deck)?)?;
+    let ids = client.find_notes(query)?;
     let mut notes = Vec::with_capacity(ids.len());
     for chunk in ids.chunks(200) {
         for note in client.notes_info(chunk)? {
@@ -191,13 +191,26 @@ pub(crate) fn handle(
                 }
                 None => None,
             };
-            let notes = deck_notes(settings, &deck)?;
+            let notes = deck_notes(settings, &linguist_anki::deck_query(&deck)?)?;
+            // A word with a card in any deck needs no new one
+            // (`harvest.known_in_all_decks`).
+            let elsewhere = if settings
+                .values
+                .get("harvest.known_in_all_decks")
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+            {
+                deck_notes(settings, "deck:*")?
+            } else {
+                Vec::new()
+            };
             let mut store = linguist_store::Store::open(&root)?;
             let summary = harvest::scan(
                 &mut store,
                 &harvest::ScanRequest {
                     purpose,
                     deck: &notes,
+                    other_decks: &elsewhere,
                     jmdict: jmdict.as_ref(),
                     full: *full,
                     limit: *limit,
@@ -206,6 +219,7 @@ pub(crate) fn handle(
             )?;
             let mut out = serde_json::to_value(&summary).map_err(|e| e.to_string())?;
             out["deck"] = json!(deck);
+            out["other_deck_notes"] = json!(elsewhere.len());
             out["jmdict_entries"] = json!(jmdict.as_ref().map(|d| d.len()));
             out["anki_writes"] = json!(false);
             emit(&out)?;

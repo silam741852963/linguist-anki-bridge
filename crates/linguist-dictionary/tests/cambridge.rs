@@ -13,7 +13,13 @@ fn american_entries_with_word_level_extras() {
         "tenacious",
         include_str!("fixtures/cambridge-tenacious.html"),
     );
-    assert_eq!(page.entries.len(), 1);
+    // The American entry, then the British sense it lacks.
+    assert_eq!(page.entries.len(), 2);
+    assert_eq!(page.entries[1].metadata["dictionary"], ["cald4"]);
+    assert_eq!(
+        page.entries[1].senses[0].definitions,
+        ["holding tightly onto something, or keeping an opinion in a determined way"]
+    );
     let entry = &page.entries[0];
     assert_eq!(entry.metadata["dictionary"], ["cacd"]);
     assert_eq!(entry.forms, ["tenacious"]);
@@ -38,7 +44,7 @@ fn american_entries_with_word_level_extras() {
             .related_entries
             .contains(&"tenacity (noun)".to_string())
     );
-    assert_eq!(page.exact_matches, [0]);
+    assert_eq!(page.exact_matches, [0, 1]);
 }
 
 #[test]
@@ -49,7 +55,9 @@ fn several_parts_of_speech_and_dictionary_illustrations() {
         .iter()
         .map(|e| e.metadata["part_of_speech"][0].as_str())
         .collect();
-    assert_eq!(parts, ["verb", "noun", "adjective"]);
+    // American entries, then the British noun senses they lack (a police or
+    // medical record, "for the record", a recorded song).
+    assert_eq!(parts, ["verb", "noun", "adjective", "noun", "noun", "noun"]);
     assert!(
         record.entries[0].senses[0]
             .labels
@@ -124,8 +132,9 @@ fn meaning_shows_the_first_definition_of_each_part_of_speech() {
         |s| s.definitions[0].starts_with("a flat"),
     );
     let meaning = &fields["Meaning"];
-    // verb, noun and adjective firsts, plus the selected later noun sense.
-    assert_eq!(meaning.matches("<li").count(), 4, "{meaning}");
+    // verb, noun and adjective firsts, the selected later noun sense, and
+    // the three British-only noun senses.
+    assert_eq!(meaning.matches("<li").count(), 7, "{meaning}");
     assert_eq!(meaning.matches("lab-selected").count(), 1);
     assert!(meaning.contains("<span class=\"lab-pos lab-pos-verb\">verb</span>"));
     assert!(meaning.contains("<span class=\"lab-pos lab-pos-adjective\">adjective</span>"));
@@ -166,7 +175,9 @@ fn a_part_of_speech_missing_from_the_american_block_comes_from_another() {
         .collect();
     assert_eq!(parts[0], ("adjective", "cacd"));
     assert!(parts.contains(&("noun", "cald4")), "{parts:?}");
-    assert_eq!(parts.len(), 2, "{parts:?}");
+    // The British "being or relating to an adolescent" adds an adjective sense.
+    assert!(parts.contains(&("adjective", "cald4")), "{parts:?}");
+    assert_eq!(parts.len(), 3, "{parts:?}");
 }
 
 #[test]
@@ -279,4 +290,36 @@ fn irregular_inflections_are_entry_metadata() {
         include_str!("fixtures/cambridge-go-back-on.html"),
     );
     assert!(!phrase.entries[0].metadata.contains_key("irregular_forms"));
+}
+
+#[test]
+fn british_senses_the_american_block_lacks_are_added() {
+    // WP-24 1664: the note's sense of trunk ("the main part of a blood vessel
+    // or nerve") is only in the British block.
+    let trunk = page("trunk", include_str!("fixtures/cambridge-trunk.html"));
+    let british: Vec<_> = trunk
+        .entries
+        .iter()
+        .filter(|e| e.metadata["dictionary"] == ["cald4"])
+        .map(|e| {
+            assert_eq!(e.senses.len(), 1, "one entry per added sense");
+            e.senses[0].definitions[0].as_str()
+        })
+        .collect();
+    assert_eq!(british[0], "the main part of a blood vessel or nerve");
+    // The British wording of a sense the American block has is left out
+    // (tree, body, elephant's nose, car, and the case "often when travelling").
+    for reworded in ["tree", "body", "elephant", "car", "container"] {
+        assert!(
+            !british.iter().any(|d| d.contains(reworded)),
+            "{reworded} repeated: {british:?}"
+        );
+    }
+    assert!(british.len() <= 3, "{british:?}");
+    let meaning = &rendered(
+        "trunk",
+        include_str!("fixtures/cambridge-trunk.html"),
+        |s| s.definitions[0].starts_with("the thick main stem"),
+    )["Meaning"];
+    assert!(meaning.contains("blood vessel or nerve"), "{meaning}");
 }

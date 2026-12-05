@@ -12,6 +12,16 @@
       "consumer": "word harvester",
       "description": "Optional local JMdict XML file (EDRDG, CC BY-SA 4.0, installed by the user). `harvest scan` uses it to keep known compounds whole and to give readings and frequency bands; without it compounds stay split and ranking leaves out frequency.",
       "sensitive": false
+    },
+    {
+      "key": "harvest.known_in_all_decks",
+      "type": "boolean",
+      "default": true,
+      "constraints": {},
+      "scope": "global",
+      "consumer": "word harvester",
+      "description": "Count the words of every deck of the collection as known, not only the purpose's deck: a word that has a card in any deck is not suggested again.",
+      "sensitive": false
     }
   ]
 }

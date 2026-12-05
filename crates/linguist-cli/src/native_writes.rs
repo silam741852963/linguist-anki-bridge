@@ -1189,6 +1189,20 @@ pub(crate) fn run_apply_job(
     }
 }
 
+/// Note IDs of a `--cover-notes-file`: one per line, blank lines ignored.
+fn read_cover_notes(path: &Path) -> Result<Vec<i64>, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("JOB_COVER_NOTES_UNREADABLE: {}: {e}", path.display()))?;
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            line.parse::<i64>()
+                .map_err(|_| format!("JOB_COVER_NOTES_INVALID: {line:?} is not a note ID"))
+        })
+        .collect()
+}
+
 /// `jobs create --mode apply --create-checkpoint`: one verified checkpoint
 /// over every selected item's source notes, created for a new group that the
 /// job then adopts as its ID, so every item shares it.
@@ -1198,7 +1212,8 @@ pub(crate) fn run_apply_job(
 /// this job's notes, is used again (the gate checks binding, restoration,
 /// scope, age, protected manifest and the artifact hash, exactly as for any
 /// reused checkpoint). A new one covers this job's notes and those of every
-/// `--cover PLAN:REVISION` plan (the campaign's other approved batches), so
+/// `--cover PLAN:REVISION` plan (the campaign's other approved batches) and
+/// every note of `--cover-notes-file` (the whole campaign backlog), so
 /// the next jobs find it. The campaign wrote one 5.3 GB package, 3.5 minutes,
 /// per batch before.
 pub(crate) fn job_checkpoint(
@@ -1207,17 +1222,33 @@ pub(crate) fn job_checkpoint(
     revision: u32,
     items: &[Uuid],
     cover: &[String],
+    cover_notes_file: Option<&Path>,
 ) -> Result<(Uuid, String), String> {
+    use linguist_application::apply::trace_stage;
+    let stage = std::time::Instant::now();
     let client = crate::anki_client(settings)?;
     let port = connect(&client, settings)?;
+    trace_stage(plan, "create_connect", stage, 0);
+    let stage = std::time::Instant::now();
     let mut writer = Writer::open(port, settings)?;
+    trace_stage(plan, "create_writer_open", stage, 0);
     let result = (|| {
+        let stage = std::time::Instant::now();
         let own = source_note_ids(&writer.store, plan, revision, items)?;
+        trace_stage(plan, "create_source_notes", stage, own.len());
         let reuse = reuse_seconds(settings);
         if reuse == 0 {
             return writer.checkpoint(settings, &own, &[], Some(Uuid::new_v4()));
         }
-        if let Some(found) = writer.reusable_checkpoint(settings, &own, reuse)? {
+        let stage = std::time::Instant::now();
+        let reusable = writer.reusable_checkpoint(settings, &own, reuse)?;
+        trace_stage(
+            plan,
+            "create_reuse_check",
+            stage,
+            usize::from(reusable.is_some()),
+        );
+        if let Some(found) = reusable {
             return Ok(found);
         }
         let mut notes: BTreeSet<i64> = own.into_iter().collect();
@@ -1250,6 +1281,9 @@ pub(crate) fn job_checkpoint(
                 other_revision,
                 &documents,
             )?);
+        }
+        if let Some(path) = cover_notes_file {
+            notes.extend(read_cover_notes(path)?);
         }
         let notes: Vec<i64> = notes.into_iter().collect();
         // No group: later jobs use it through the cross-group reuse rule.

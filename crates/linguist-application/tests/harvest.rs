@@ -51,6 +51,7 @@ fn request<'a>(
     ScanRequest {
         purpose: "japanese_vocab",
         deck,
+        other_decks: &[],
         jmdict,
         full: false,
         limit: None,
@@ -188,4 +189,31 @@ fn a_kana_spelling_meets_its_kanji_deck_note_and_grammar_words_stay_out() {
     for word in ["できる", "ない", "ます"] {
         assert!(!bases.contains(&word), "{word} in {bases:?}");
     }
+}
+
+#[test]
+fn a_word_with_a_card_in_another_deck_is_known() {
+    let mut s = setup_with(Kind::Update, |doc| {
+        if let LearningContent::Vocabulary(v) = &mut doc.content {
+            v.examples = vec![example("毎朝パンを食べます。")];
+        }
+    });
+    let mut anki = Anki::new(&s, Kind::Update);
+    let request_apply = s.request();
+    let outcome = apply_item(&mut s.store, &s.token, &mut anki, &request_apply).unwrap();
+    assert_eq!(outcome.state, OperationState::Committed);
+    let notes = deck(&[]);
+    let elsewhere = [DeckNote {
+        note_id: 99,
+        expression: "毎朝".into(),
+        fields: vec![],
+    }];
+    let mut with_other = request(&notes, None);
+    with_other.other_decks = &elsewhere;
+    scan(&mut s.store, &with_other).unwrap();
+    let ranked = rank(&s.store, "japanese_vocab").unwrap();
+    assert!(
+        !ranked.iter().any(|r| r.base == "毎朝"),
+        "毎朝 has a card in another deck: {ranked:?}"
+    );
 }

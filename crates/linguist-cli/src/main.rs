@@ -544,6 +544,10 @@ enum JobCommand {
         /// checkpoint instead of writing its own.
         #[arg(long = "cover", requires = "create_checkpoint")]
         cover: Vec<String>,
+        /// With `--create-checkpoint`: a file of note IDs (one per line) the new
+        /// checkpoint also covers, so every later job in the reuse window finds it.
+        #[arg(long = "cover-notes-file", requires = "create_checkpoint")]
+        cover_notes_file: Option<PathBuf>,
     },
     /// List jobs, newest first.
     List {
@@ -2225,6 +2229,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                 accept_schema_change,
                 create_checkpoint,
                 cover,
+                cover_notes_file,
             } = command
             {
                 if mode != JobModeArg::Prepare {
@@ -2244,6 +2249,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                         accept_schema_change,
                         create_checkpoint,
                         cover,
+                        cover_notes_file,
                     );
                 }
                 if plan.is_some() {
@@ -4596,6 +4602,7 @@ fn run_create_apply_job(
     accept_schema_change: bool,
     create_checkpoint: bool,
     cover: Vec<String>,
+    cover_notes_file: Option<PathBuf>,
 ) -> Result<u8, String> {
     use linguist_application::job_executor;
     let frozen = linguist_application::freeze_settings(settings, env)?;
@@ -4632,8 +4639,14 @@ fn run_create_apply_job(
         return Err("JOB_MODE_ARGUMENT_CONFLICT: --create-checkpoint is for apply jobs".into());
     }
     let (checkpoint, protected_manifest) = if create_checkpoint {
-        let (checkpoint, protected) =
-            native_writes::job_checkpoint(settings, plan, revision, &selected, &cover)?;
+        let (checkpoint, protected) = native_writes::job_checkpoint(
+            settings,
+            plan,
+            revision,
+            &selected,
+            &cover,
+            cover_notes_file.as_deref(),
+        )?;
         (Some(checkpoint), Some(protected))
     } else {
         (checkpoint, protected_manifest)

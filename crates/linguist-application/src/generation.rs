@@ -1348,6 +1348,27 @@ pub fn validate_output(
     {
         return Err("GENERATION_EXAMPLE_LANGUAGE".into());
     }
+    // A long run of Latin letters and digits in such a sentence is model
+    // noise, not a loanword (WP-24, 1477: ちやほや drew
+    // `xabc3141592653589793…xabc その子をちやほやしすぎないで。`).
+    let noise = |sentence: &str| {
+        let mut run = 0;
+        sentence.chars().any(|c| {
+            run = if c.is_ascii_alphanumeric() {
+                run + 1
+            } else {
+                0
+            };
+            run >= 20
+        })
+    };
+    if matches!(
+        doc.target_language.as_str().split('-').next(),
+        Some("ja" | "zh" | "ko")
+    ) && examples.iter().any(|example| noise(&example.sentence))
+    {
+        return Err("GENERATION_EXAMPLE_LANGUAGE".into());
+    }
     // Hangul on a Japanese card is a model slip (決して: 絶대로 for 絶対に, a
     // gemma4:12b draft): nothing a Japanese card shows is written in it.
     let hangul = |c: char| matches!(c, '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}' | '\u{ac00}'..='\u{d7af}');

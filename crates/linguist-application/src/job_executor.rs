@@ -545,7 +545,28 @@ pub fn run(
 
 type Driven = (Vec<ItemReport>, Vec<ItemReport>, StopReason, Option<String>);
 
+/// Runs the job's items with one native owner shared across them (a note
+/// write needs no token of its own: the approval is the plan's, the same for
+/// every item) and releases it when the run ends for any reason.
 fn drive(
+    worker: &mut Worker,
+    writer: Option<&LeaseToken>,
+    port: &mut dyn ApplyPort,
+    def: &ApplyJobDefinition,
+    now_ms: u64,
+) -> Result<Driven> {
+    let share = def.job.mode == JobMode::Apply;
+    if share {
+        port.share_owner(true);
+    }
+    let driven = drive_items(worker, writer, port, def, now_ms);
+    if share {
+        port.share_owner(false);
+    }
+    driven
+}
+
+fn drive_items(
     worker: &mut Worker,
     writer: Option<&LeaseToken>,
     port: &mut dyn ApplyPort,
@@ -620,6 +641,10 @@ fn drive(
             .unwrap_or(0.25),
     );
     let mut last_write: Option<std::time::Instant> = None;
+    if def.job.mode == JobMode::Apply {
+        let ids: Vec<Uuid> = eligible.iter().map(|i| i.item_id).collect();
+        apply::prefetch_sources(worker.store, port, def.plan_id, def.revision, &ids);
+    }
     for item in eligible {
         if def.job.mode == JobMode::Apply
             && let Some(last) = last_write

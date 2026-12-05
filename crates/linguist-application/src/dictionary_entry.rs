@@ -181,9 +181,22 @@ pub fn entry_from(
     let line = |s: &String, max: usize| {
         !s.trim().is_empty() && s.chars().count() <= max && !s.contains(['\n', '\r'])
     };
-    if !(1..=3).contains(&readings.len())
-        || readings.iter().any(|r| !kana(r))
-        || !(1..=5).contains(&written.senses.len())
+    // A pattern's slot marks (そう～～ない) stay in its reading as written in
+    // the word (WP-24, 1474: every reading of そう～～ない, とても～～ない and
+    // せっかく～～から was refused for its ～, so no meaning was ever drafted).
+    let marks: Vec<char> = expression
+        .chars()
+        .filter(|c| matches!(c, '～' | '〜' | '~' | '…'))
+        .collect();
+    let reading_kana =
+        |r: &String| kana(&r.chars().filter(|c| !marks.contains(c)).collect::<String>());
+    if !(1..=3).contains(&readings.len()) {
+        return Err("DICTIONARY_ENTRY_INVALID: one to three readings".into());
+    }
+    if readings.iter().any(|r| !reading_kana(r)) {
+        return Err("DICTIONARY_ENTRY_INVALID: a reading is not kana".into());
+    }
+    if !(1..=5).contains(&written.senses.len())
         || written.senses.iter().any(|s| {
             !(1..=6).contains(&s.definitions.len())
                 || s.definitions.iter().any(|d| !line(d, 120))
@@ -486,6 +499,13 @@ mod tests {
         assert!(entry_from("エンジンがかかる", &ja, engine, "x").is_err());
         let engine = engine.replace("えんじん", "エンジン");
         assert!(entry_from("エンジンがかかる", &ja, &engine, "x").is_ok());
+        // A pattern's slot marks may stay in its reading, and only its own.
+        let pattern = r#"{"readings":["そう～～ない"],"senses":[{"definitions":["not very ..."],"parts_of_speech":["Expressions (phrases, clauses, etc.)"]}]}"#;
+        let entry = entry_from("そう～～ない", &ja, pattern, "x").unwrap();
+        assert_eq!(entry.readings, ["そう～～ない"]);
+        assert!(entry_from("そうない", &ja, pattern, "x").is_err());
+        let bare = pattern.replace("～～", "");
+        assert!(entry_from("そう～～ない", &ja, &bare, "x").is_ok());
     }
 
     #[test]

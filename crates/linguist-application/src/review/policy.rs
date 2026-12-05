@@ -449,6 +449,31 @@ fn auxiliary(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
         })
 }
 
+/// A sense the dictionary writes in kana: its entry has no kanji form
+/// (いいね "that's good"), or Jisho labels it "Usually written using kana
+/// alone" (然う "so", 如何か "please"). An auxiliary or affix use (そう
+/// "appearing that") is no word a kana note stands for.
+fn kana_written(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
+    let Some(key) = key else { return false };
+    let kanji = |c: char| matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}');
+    vocab.dictionary.iter().any(|entry| {
+        entry.senses.iter().any(|sense| {
+            sense.key == key
+                && !sense.labels.iter().any(|label| {
+                    matches!(
+                        label.as_str(),
+                        "Auxiliary" | "Suffix" | "Prefix" | "Counter"
+                    )
+                })
+                && (!entry.forms.iter().any(|form| form.chars().any(kanji))
+                    || sense
+                        .labels
+                        .iter()
+                        .any(|label| label == "Usually written using kana alone"))
+        })
+    })
+}
+
 /// Jisho's note on a sense marks it as this spelling's ("esp. 遭う when in
 /// kanji").
 fn spelled_sense(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
@@ -526,6 +551,91 @@ fn adverb(vocab: &linguist_core::Vocabulary) -> bool {
         })
 }
 
+/// Words of an English entry that stand for any object, not for themselves.
+const ENGLISH_PLACEHOLDERS: [&str; 22] = [
+    "something",
+    "someone",
+    "somebody",
+    "sth",
+    "sb",
+    "sb's",
+    "sth's",
+    "someone's",
+    "somebody's",
+    "something's",
+    "one's",
+    "oneself",
+    "yourself",
+    "himself",
+    "herself",
+    "itself",
+    "themselves",
+    "anything",
+    "anyone",
+    "anybody",
+    "somewhere",
+    "doing",
+];
+
+/// True when an English sentence uses the entry `form`: each of its own words
+/// appears, inflected or not. Placeholders and words in brackets stand for
+/// any object, and a slash gives alternatives, so "ascribe something to
+/// something" is used in "She ascribed her success to luck" and "foul
+/// (something) up" in "They fouled it up" (WP-24 1612, 1630: the whole
+/// phrase never appears, and every example was rejected).
+fn english_uses(form: &str, sentence: &str) -> bool {
+    let mut bare = String::new();
+    let mut depth = 0usize;
+    for c in form.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => bare.push(c),
+            _ => bare.push(' '),
+        }
+    }
+    let lower = sentence.to_lowercase();
+    let mut words: Vec<&str> = lower
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '-'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let parts: Vec<&str> = words.iter().flat_map(|w| w.split('-')).collect();
+    words.extend(parts);
+    // A two-letter word (to, up, in) stands as it is; a longer one may be
+    // inflected (die: died, ascribe: ascribed, carry: carried, stop: stopped).
+    let found = |token: &str| {
+        let token = token.trim_matches(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '-'));
+        if token.chars().count() <= 2 {
+            return words.contains(&token);
+        }
+        let stem = match token.chars().count() {
+            3 => token,
+            _ => token
+                .strip_suffix('e')
+                .or_else(|| token.strip_suffix('y'))
+                .unwrap_or(token),
+        };
+        words.iter().any(|w| w.starts_with(stem))
+    };
+    let tokens: Vec<Vec<String>> = bare
+        .to_lowercase()
+        .split_whitespace()
+        .map(|token| {
+            token
+                .split('/')
+                .filter(|alt| !alt.is_empty() && !ENGLISH_PLACEHOLDERS.contains(alt))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        // A slot of placeholders only ("someone/something") is any object.
+        .filter(|alternatives| !alternatives.is_empty())
+        .collect();
+    !tokens.is_empty()
+        && tokens
+            .iter()
+            .all(|alternatives| alternatives.iter().any(|alt| found(alt)))
+}
+
 /// True when a generated collocation or nuance list names the expression
 /// (or its reading) itself as a phrase or contrast.
 fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bool {
@@ -536,6 +646,22 @@ fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bo
     // compounds that hold it (球 drew 球体 and 球場).
     // An example uses the word at all, in some form (直ちに drew a sentence
     // with たちまち): its written form, its reading, or their stem.
+    if field == "examples" && document.target_language.as_str().starts_with("en") {
+        let Some(sentence) = serde_json::from_str::<Value>(claim)
+            .ok()
+            .and_then(|v| v["sentence"].as_str().map(str::to_owned))
+        else {
+            return false;
+        };
+        let forms = std::iter::once(&vocab.expression).chain(
+            vocab
+                .dictionary
+                .iter()
+                .filter(|entry| entry.senses.iter().any(|s| s.key == vocab.sense_key))
+                .flat_map(|entry| &entry.forms),
+        );
+        return !forms.into_iter().any(|form| english_uses(form, &sentence));
+    }
     if field == "examples" {
         let expression = spoken(&vocab.expression);
         let Some(sentence) = serde_json::from_str::<Value>(claim)
@@ -710,6 +836,26 @@ fn decide(
         .map(|t| t.iter().collect())
         .unwrap_or_default();
     let choice = |t: &Value| t["choice"].clone();
+    // The classification review asks how the image is used; a recorded
+    // role for the same image answers it (WP-24, 1442: ダウンロード's
+    // download icon was set as its picture, and the classification review
+    // still sent the note to the agent a second time). On a vocabulary note
+    // the OCR text is not used, so accepting the template records the use.
+    if code == "IMAGE_CLASSIFICATION_REVIEW"
+        && let Some(digest) = issue["field"].as_str().and_then(|f| f.strip_prefix("ocr:"))
+        && document
+            .reviews
+            .iter()
+            .chain(&plan.review_decisions)
+            .any(|r| {
+                matches!(&r.choice, linguist_core::records::ReviewChoice::SourceMediaRole {
+                    asset_digest, ..
+                } if asset_digest == digest)
+            })
+        && let Some(t) = templates.first()
+    {
+        return Ok(choice(t));
+    }
     if policy.agent_codes.iter().any(|c| c == code) {
         return Err("AGENT_CODE".into());
     }
@@ -857,6 +1003,20 @@ fn decide(
                     && let Some(at) = matching
                         .iter()
                         .position(|t| !auxiliary(vocab, t["choice"]["value"]["key"].as_str()))
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
+                // A word the learner wrote in kana alone is the one the
+                // dictionary writes in kana, not a kanji word that happens to
+                // share the reading (WP-24: そう took 僧 "monk", どうか 銅貨
+                // "copper coin", いいね 言い値 "asking price").
+                let key = |t: &Value| t["choice"]["value"]["key"].as_str().map(str::to_owned);
+                if expression.chars().all(kana)
+                    && !kana_written(vocab, key(matching[0]).as_deref())
+                    && let Some(at) = matching
+                        .iter()
+                        .position(|t| kana_written(vocab, key(t).as_deref()))
                 {
                     let main = matching.remove(at);
                     matching.insert(0, main);
@@ -1153,6 +1313,42 @@ mod compound_tests {
         assert!(stands_alone("教頭先生に相談してみます。", "教頭"));
         assert!(stands_alone("部長様からお電話です。", "部長"));
         assert!(!stands_alone("教頭職に就いた。", "教頭"));
+    }
+
+    #[test]
+    fn an_english_example_uses_a_phrase_with_placeholders_inflected() {
+        use super::english_uses;
+        // WP-24 1630, 1612: every example of these was rejected.
+        assert!(english_uses(
+            "ascribe something to something",
+            "She ascribed her success to years of practice."
+        ));
+        assert!(english_uses(
+            "ascribe something to someone/something",
+            "The delay was ascribed to bad weather."
+        ));
+        assert!(english_uses(
+            "foul (something) up",
+            "They fouled the plans up."
+        ));
+        assert!(english_uses("foul (something) up", "Don't foul it up!"));
+        // Inflected single words.
+        assert!(english_uses("carry", "She carried the box upstairs."));
+        assert!(english_uses("die", "The plant died in winter."));
+        assert!(english_uses(
+            "well dressed",
+            "She always looks well-dressed."
+        ));
+        assert!(english_uses("hoo-ha", "What's all the hoo-ha about?"));
+        // The word is missing, or only a two-letter word of it is there.
+        assert!(!english_uses(
+            "ascribe something to something",
+            "She owed it to luck."
+        ));
+        assert!(!english_uses("foul (something) up", "They messed it up."));
+        assert!(!english_uses("dump", "He dropped his bags."));
+        // A placeholder alone is no word to look for.
+        assert!(!english_uses("something", "Something happened."));
     }
 
     #[test]

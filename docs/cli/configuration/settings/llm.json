@@ -315,6 +315,57 @@
       "sensitive": false
     },
     {
+      "key": "llm.agents.manager",
+      "type": "enum",
+      "default": "claude_code",
+      "constraints": {
+        "values": [
+          "claude_code",
+          "codex"
+        ]
+      },
+      "scope": "purpose",
+      "consumer": "generation",
+      "description": "The provider whose usage the campaign's manager session shares (the agent that watches, approves and steers a run). Its five-hour window is capped by llm.agents.manager_window_ceiling_percent.",
+      "sensitive": false
+    },
+    {
+      "key": "llm.agents.manager_window_ceiling_percent",
+      "type": "integer",
+      "default": 80,
+      "constraints": {
+        "min": 0,
+        "max": 100
+      },
+      "scope": "purpose",
+      "consumer": "generation",
+      "description": "Hard ceiling on the share of its five-hour window that drafting may use on the manager's provider (llm.agents.manager), whatever its max_window_percent says (0 = no ceiling). The rest stays free for the manager session to observe and manage the run.",
+      "sensitive": false
+    },
+    {
+      "key": "llm.agents.auto_order",
+      "type": "boolean",
+      "default": true,
+      "constraints": {},
+      "scope": "purpose",
+      "consumer": "generation",
+      "description": "Choose the drafting order of Codex and Claude Code from the usage windows they last reported: a provider near its weekly limit goes last, and of the others the one with the most unused share per hour before a window resets goes first, so capacity about to expire is used. false keeps the order of llm.provider and llm.fallback. A local provider keeps its place.",
+      "sensitive": false
+    },
+    {
+      "key": "llm.agents.weekly_guard_percent",
+      "type": "integer",
+      "default": 80,
+      "constraints": {
+        "min": 0,
+        "max": 100
+      },
+      "scope": "purpose",
+      "consumer": "generation",
+      "description": "Share of its weekly usage limit from which Codex or Claude Code moves to the end of the drafting chain until its week resets (0 = never), so the other provider carries the work. The weekly share is read from the same runs as the five-hour window (llm.agents.<provider>.max_window_percent must be set for the provider to report it); a provider that reports none is not moved.",
+      "sensitive": false
+    },
+    {
       "key": "llm.agents.claude_code.executable",
       "type": "string",
       "default": "claude",

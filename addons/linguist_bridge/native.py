@@ -31,9 +31,10 @@ from .session import SessionError
 
 MUTATE_KEYS = frozenset({"lineage_id", "operation_id", "session_epoch", "owner_token",
                          "fence", "approved_digest", "variant", "payload"})
-INSPECT_KINDS = frozenset({"note", "notes_tagged", "models_named", "deck", "media",
+INSPECT_KINDS = frozenset({"note", "notes", "notes_tagged", "models_named", "deck", "media",
                            "media_bytes", "scope", "note_evidence"})
 MAX_MEDIA_READ = 64 * 1024 * 1024
+MAX_NOTES_READ = 200
 CRITICAL_WAIT_SECONDS = 120
 
 
@@ -227,6 +228,14 @@ class NativeActions:
         kind = params["kind"]
         if kind == "note":
             return effects.observe_or_none(col, _wire(params.get("note_id")))
+        if kind == "notes":
+            # One read for a whole batch: observed notes in request order,
+            # `None` for a missing one. Reads only; each note is observed
+            # exactly as a single `note` read observes it.
+            ids = params.get("note_ids")
+            _require(type(ids) is list and len(ids) <= MAX_NOTES_READ,
+                     "BRIDGE_INSPECT_INVALID")
+            return [effects.observe_or_none(col, _wire(i)) for i in ids]
         if kind == "notes_tagged":
             tag = params.get("tag")
             return effects.notes_tagged(col, _tag(tag))
