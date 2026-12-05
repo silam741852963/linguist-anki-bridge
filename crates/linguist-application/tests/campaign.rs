@@ -1613,9 +1613,11 @@ fn an_apply_job_whose_checkpoint_file_is_gone_continues_in_a_follow_up_job() {
     // Job 7bba1fb7 halted on the missing file; its resume then ended with
     // the collection session, and the follow-up must still carry the item
     // that failed before writing.
+    // WP-24 1692: a checkpoint past its reuse age is refused the same way.
     for stop in [
         "CHECKPOINT_ARTIFACT_MISSING",
         "JOB_CHECKPOINT_SESSION_ENDED",
+        "CHECKPOINT_REUSE_REJECTED",
     ] {
         checkpoint_gone_case(stop);
     }

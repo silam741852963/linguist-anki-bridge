@@ -157,6 +157,8 @@ const PREP_PHASES: [&str; 3] = ["preparing", "reviewing", "needs_agent"];
 /// An apply item stopped before its write because the checkpoint file is
 /// gone.
 const CHECKPOINT_GONE: &str = "CHECKPOINT_ARTIFACT_MISSING";
+/// A shared checkpoint too old (or of another protected manifest) to reuse.
+const CHECKPOINT_STALE: &str = "CHECKPOINT_REUSE_REJECTED";
 
 /// Most notes one checkpoint scope declares beyond its own batch (the
 /// companion accepts 100,000; a scope observes each note on its main thread).
@@ -1303,7 +1305,12 @@ impl Context<'_> {
             // pending items and the failed ones safe to retry. Job 7bba1fb7's
             // resume ended with the session and left its failed item out.
             let session_ended = stop_code == "JOB_CHECKPOINT_SESSION_ENDED";
-            let gone = run["stop"] == "halted" && stop_code.contains(CHECKPOINT_GONE);
+            // A checkpoint past `backup.reuse_max_age_seconds` is refused
+            // before any write, like a missing file: the follow-up job takes
+            // a fresh one (WP-24 1692: driver restarts and Anki closing kept
+            // job 62ad11da waiting past the age, and the campaign paused).
+            let gone = run["stop"] == "halted"
+                && (stop_code.contains(CHECKPOINT_GONE) || stop_code.contains(CHECKPOINT_STALE));
             if (session_ended || gone) && !(retry.is_empty() && pending.is_empty()) {
                 let entry = data.needs.entry("#apply_retried".into()).or_default();
                 entry.extend(retry.iter().map(|(note, _)| note.clone()));
@@ -1314,7 +1321,7 @@ impl Context<'_> {
                 let why = if session_ended {
                     "session ended; follow-up job intent recorded"
                 } else {
-                    "checkpoint file gone; follow-up apply job intent recorded"
+                    "checkpoint gone or too old; follow-up apply job intent recorded"
                 };
                 return self.moved(record, "applying", &data, why);
             }
