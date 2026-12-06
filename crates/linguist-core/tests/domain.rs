@@ -1199,6 +1199,10 @@ fn only_an_exact_dictionary_entry_asks_for_a_sense() {
         .unwrap();
     assert!(!linguist_core::review::decision_templates(&doc, &issue).is_empty());
     assert!(!linguist_core::review::same_spelling("ジャガ芋", "馬鈴薯"));
+    // WP-24 1821: Jisho spells Ｔシャツ with a full-width T.
+    assert!(linguist_core::review::same_spelling("Tシャツ", "Ｔシャツ"));
+    assert!(linguist_core::review::same_spelling("ＣＤ", "CD"));
+    assert!(!linguist_core::review::same_spelling("Tシャツ", "Ｙシャツ"));
 }
 
 #[test]

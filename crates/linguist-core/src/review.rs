@@ -1131,6 +1131,10 @@ pub fn same_spelling(a: &str, b: &str) -> bool {
         s.chars()
             .map(|c| match c {
                 '\u{30a1}'..='\u{30f6}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+                // Full-width Latin letters and digits are the ASCII ones:
+                // Jisho spells the word Ｔシャツ, notes write Tシャツ (WP-24
+                // 1821: no sense candidate, so no meaning was drafted).
+                '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
                 _ => c,
             })
             .collect()
