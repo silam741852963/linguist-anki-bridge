@@ -617,9 +617,24 @@ fn english_uses(form: &str, sentence: &str) -> bool {
         };
         words.iter().any(|w| w.starts_with(stem))
     };
-    let tokens: Vec<Vec<String>> = bare
-        .to_lowercase()
-        .split_whitespace()
+    // "A or B" is the alternatives A/B, as a slash is: "rule something or
+    // someone out" asks for no "or" in its examples (WP-24 1793: every one
+    // was rejected).
+    let lower_form = bare.to_lowercase();
+    let mut slots: Vec<String> = Vec::new();
+    let mut raw = lower_form.split_whitespace().peekable();
+    while let Some(token) = raw.next() {
+        match (token, slots.last_mut(), raw.peek()) {
+            ("or", Some(previous), Some(next)) => {
+                previous.push('/');
+                previous.push_str(next);
+                raw.next();
+            }
+            _ => slots.push(token.to_owned()),
+        }
+    }
+    let tokens: Vec<Vec<String>> = slots
+        .iter()
         .map(|token| {
             token
                 .split('/')
@@ -1332,6 +1347,16 @@ mod compound_tests {
             "They fouled the plans up."
         ));
         assert!(english_uses("foul (something) up", "Don't foul it up!"));
+        // WP-24 1793: "or" joins alternatives, as a slash does.
+        assert!(english_uses(
+            "rule something or someone out",
+            "Police have ruled out foul play."
+        ));
+        assert!(english_uses("rise or fall", "Prices are falling."));
+        assert!(!english_uses(
+            "rule something or someone out",
+            "The king ruled for forty years."
+        ));
         // Inflected single words.
         assert!(english_uses("carry", "She carried the box upstairs."));
         assert!(english_uses("die", "The plant died in winter."));
