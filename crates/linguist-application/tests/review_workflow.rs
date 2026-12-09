@@ -1542,6 +1542,31 @@ fn candidates_under_one_reading_follow_dictionary_order() {
     );
 }
 
+/// WP-24 2071 (順風満帆): a hyphen between the words of a reading
+/// (じゅんぷう-まんぱん) is no part of it; the matching reading is chosen.
+#[test]
+fn a_hyphen_in_the_note_reading_still_matches() {
+    use linguist_application::review::policy;
+    let f = Fixture::new();
+    let mut plan = two_sense_plan(&f);
+    let LearningContent::Vocabulary(v) = &mut plan.documents[0].content else {
+        panic!()
+    };
+    v.reading.clear();
+    v.pronunciation = "じゅんぷう-まんぱん".into();
+    let sense = |key: &str, reading: &str| json!({"decision": "sense_with_reading", "value": {"key": key, "reading": reading}});
+    let batch = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": plan.documents[0].id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "じゅんぷうまんぽ", "choice": sense("other", "じゅんぷうまんぽ")},
+            {"reading": "じゅんぷうまんぱん", "choice": sense("only", "じゅんぷうまんぱん")}]}}]});
+    let filled = policy::fill(&policy::Policy::builtin(), &plan, &batch).unwrap();
+    assert_eq!(
+        filled.batch.unwrap()["decisions"][0]["choice"]["value"]["key"],
+        "only"
+    );
+}
+
 /// WP-24 (ほうとう): a note written in kana is used in sentences in its
 /// dictionary spelling (宝刀); those examples use the word.
 #[test]

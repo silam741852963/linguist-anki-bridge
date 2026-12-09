@@ -981,6 +981,23 @@ fn explanations_are_in_the_explanation_language() {
         .unwrap_err(),
         "GENERATION_PROMPT_WORDING"
     );
+    // WP-24 1998, 目つき: a word that means an expression of the eyes is
+    // explained with "the expression" in plain English.
+    let mut eyes = doc.clone();
+    if let linguist_core::LearningContent::Vocabulary(v) = &mut eyes.content {
+        v.meaning = "look (in someone's eyes); expression (of the eyes)".into();
+    }
+    let eyes_request = build_request(&eyes, &settings()).unwrap();
+    assert!(
+        validate_output(
+            &eyes,
+            &eyes_request,
+            &output("Describes the expression in someone's eyes, often a hostile one."),
+            10000,
+            10000
+        )
+        .is_ok()
+    );
 }
 
 /// WP-24 (立ち上がる): an example in no Japanese at all (`x = x`) is refused.
@@ -1015,6 +1032,22 @@ fn examples_are_in_the_target_language() {
         .unwrap_err(),
         "GENERATION_EXAMPLE_LANGUAGE"
     );
+    // 2065 (舌禍): spaced English filler ahead of one Japanese sentence.
+    assert_eq!(
+        validate_output(
+            &doc,
+            &request,
+            &output(
+                "a test sentence because examples are allowed, repeated repeated. ご飯を食べます。"
+            ),
+            10000,
+            10000
+        )
+        .unwrap_err(),
+        "GENERATION_EXAMPLE_LANGUAGE"
+    );
+    let title = output("Harry Potterの新しい本を、朝から夜までずっと読んでいました。");
+    assert!(validate_output(&doc, &request, &title, 10000, 10000).is_ok());
     // 決して drew 絶대로 for 絶対に: hangul on a Japanese card is refused.
     assert_eq!(
         validate_output(&doc, &request, &output("絶대로行きません。"), 10000, 10000).unwrap_err(),

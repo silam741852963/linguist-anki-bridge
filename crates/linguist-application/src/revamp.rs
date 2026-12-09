@@ -33,6 +33,25 @@ fn source_examples(raw: &str, translation_required: bool) -> Result<Vec<SourceEx
     Ok(pairs)
 }
 
+/// True when a field holds ruby with text in it. An empty `<ruby></ruby>`
+/// left by an editor is not rich text: it sent 可愛い's pronunciation to a
+/// review with no resolution (WP-24 1825).
+fn has_ruby_text(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(start) = rest.find("<ruby") {
+        let after = &rest[start..];
+        let end = after
+            .find("</ruby>")
+            .map_or(after.len(), |e| e + "</ruby>".len());
+        if !visible_text(&after[..end]).trim().is_empty() {
+            return true;
+        }
+        rest = &after[end..];
+    }
+    false
+}
+
 fn strip_sound_markers(raw: &str) -> String {
     let mut out = String::new();
     let mut rest = raw;
@@ -307,8 +326,7 @@ pub fn stage_document(
             }
             continue;
         }
-        if field.raw_value.contains("{{") || field.raw_value.to_ascii_lowercase().contains("<ruby")
-        {
+        if field.raw_value.contains("{{") || has_ruby_text(&field.raw_value) {
             issues.push(issue("SOURCE_RICH_FIELD_REVIEW", Some(role), source_id));
             continue;
         }
@@ -1193,4 +1211,21 @@ pub fn native_history_request(
             task_map,
         },
     })
+}
+
+#[cfg(test)]
+mod ruby_tests {
+    #[test]
+    fn only_ruby_with_text_is_rich() {
+        // WP-24 1825: an editor left an empty ruby after the sound marker.
+        assert!(!super::has_ruby_text(
+            "かわいい[sound:a.mp3]<span style=\"color: rgb(34, 34, 34);\"><ruby></ruby></span>"
+        ));
+        assert!(!super::has_ruby_text("<RUBY> </RUBY>"));
+        assert!(super::has_ruby_text("<ruby>可愛<rt>かわ</rt></ruby>い"));
+        assert!(super::has_ruby_text(
+            "<ruby></ruby><ruby>漢<rt>かん</rt></ruby>"
+        ));
+        assert!(!super::has_ruby_text("かわいい"));
+    }
 }

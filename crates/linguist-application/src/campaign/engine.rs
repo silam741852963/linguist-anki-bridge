@@ -160,6 +160,12 @@ const CHECKPOINT_GONE: &str = "CHECKPOINT_ARTIFACT_MISSING";
 /// A shared checkpoint too old (or of another protected manifest) to reuse.
 const CHECKPOINT_STALE: &str = "CHECKPOINT_REUSE_REJECTED";
 
+/// A step error that is contention for a shared resource, not a fault of the
+/// step: it is tried again on the next pass without counting as a failure.
+fn contended(error: &str) -> bool {
+    error.contains("LEASE_HELD_OR_OWNER_UNVERIFIED") || error.contains("database is locked")
+}
+
 /// Most notes one checkpoint scope declares beyond its own batch (the
 /// companion accepts 100,000; a scope observes each note on its main thread).
 const COVER_NOTES_CAP: usize = 12_000;
@@ -1594,6 +1600,14 @@ impl Context<'_> {
     fn guarded(&self, record: &BatchRecord) -> Step {
         match self.step(record) {
             Ok(step) => step,
+            // Another process holds the job's lease, or the store is busy
+            // with another writer: contention clears by itself and is no
+            // failure (WP-24 2059: "database is locked", then two retries
+            // eight seconds apart met the failed run's unexpired lease, and
+            // the third failure paused the campaign).
+            Err(error) if contended(&error) => {
+                Step::Waiting(format!("batch {}: {error}", record.batch))
+            }
             Err(error) => {
                 let Ok(current) = self
                     .store()

@@ -1316,6 +1316,11 @@ pub fn validate_output(
     // not the request. A vocabulary card has no other "expression"
     // to refer to.
     let vocabulary = matches!(output, Supplement::Vocabulary(_));
+    // A word that means a facial or eye expression is explained with "the
+    // expression" in plain English (目つき, "expression (of the eyes)": "the
+    // expression in her eyes" failed three drafts, WP-24 1998).
+    let means_expression = matches!(&doc.content, LearningContent::Vocabulary(v)
+        if v.meaning.to_lowercase().contains("expression"));
     if explaining.iter().any(|text| {
         let text = text.to_lowercase();
         [
@@ -1330,7 +1335,7 @@ pub fn validate_output(
         ]
         .iter()
         .any(|wording| text.contains(wording))
-            || (vocabulary && text.contains("the expression"))
+            || (vocabulary && !means_expression && text.contains("the expression"))
     }) {
         return Err("GENERATION_PROMPT_WORDING".into());
     }
@@ -1351,7 +1356,15 @@ pub fn validate_output(
     // A long run of Latin letters and digits in such a sentence is model
     // noise, not a loanword (WP-24, 1477: ちやほや drew
     // `xabc3141592653589793…xabc その子をちやほやしすぎないで。`).
+    // Spaced English filler is noise as well (WP-24 2065: 舌禍 drew 2,000
+    // characters of "a test sentence … repeated repeated …" ahead of one
+    // Japanese sentence): more than 20 Latin letters that outnumber the
+    // sentence's own script.
     let noise = |sentence: &str| {
+        let latin = sentence.chars().filter(|c| c.is_ascii_alphabetic()).count();
+        if latin > 20 && latin > sentence.chars().filter(|c| cjk(*c)).count() {
+            return true;
+        }
         let mut run = 0;
         sentence.chars().any(|c| {
             run = if c.is_ascii_alphanumeric() {

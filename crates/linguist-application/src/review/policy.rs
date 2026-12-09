@@ -111,8 +111,13 @@ pub fn image_class(document: &LearningDocument, digest: &str) -> Option<String> 
         })
 }
 
+/// A reading as spoken: no spaces, and no hyphens joining its words
+/// (順風満帆 じゅんぷう-まんぱん is じゅんぷうまんぱん; the long-vowel mark ー
+/// is a different character and stays).
 fn spoken(text: &str) -> String {
-    text.chars().filter(|c| !c.is_whitespace()).collect()
+    text.chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '\u{2010}' | '\u{2011}' | '\u{ff0d}'))
+        .collect()
 }
 
 /// Katakana folded to hiragana (a reading written either way is the same).

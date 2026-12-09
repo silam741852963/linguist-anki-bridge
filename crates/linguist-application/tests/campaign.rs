@@ -135,6 +135,8 @@ struct World {
     read_fail: BTreeMap<String, u32>,
     /// The code those reads fail with (None: SOURCE_READ_CONNECTION_FAILED).
     read_fail_code: Option<&'static str>,
+    /// Apply runs that fail on a held lease this many more times.
+    lease_held: u32,
     /// Notes `plans generate` skips as GENERATION_ATTEMPTS_EXHAUSTED.
     spent: BTreeSet<String>,
     read_retries: u32,
@@ -543,6 +545,14 @@ impl FakeCli {
             ["backup", "list", ..] => {
                 let list: Vec<Value> = w.checkpoints.iter().map(|(c, t)| json!({"id": c, "path": format!("/nonexistent/{c}.colpkg"), "created_ms": t})).collect();
                 ok(json!({"checkpoints": list}))
+            }
+            ["jobs", "run" | "resume", _, "--apply"] if w.lease_held > 0 => {
+                w.lease_held -= 1;
+                Output {
+                    code: 5,
+                    json: Value::Null,
+                    stderr: json!({"error": "LEASE_HELD_OR_OWNER_UNVERIFIED"}).to_string(),
+                }
             }
             ["jobs", verb @ ("run" | "resume"), job, "--apply"] if w.recovery.is_some() => {
                 let _ = verb;
@@ -1747,6 +1757,34 @@ fn an_unresolved_reconcile_is_tried_again_before_it_pauses() {
             .contains("needs_recovery"),
         "{status}"
     );
+}
+
+/// WP-24 2059: an apply that meets another run's lease waits for it; the
+/// contention counts as no step failure and pauses nothing.
+#[test]
+fn a_held_lease_waits_without_a_step_failure() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-lease-{}", Uuid::new_v4()));
+    let mut spec = spec(false);
+    spec.limits.max_step_failures = 3;
+    let id = create(&root, spec, world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().lease_held = 5;
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    ctx.tick(600).unwrap();
+    ctx.approve(1, "claude-agent").unwrap();
+    for _ in 0..10 {
+        ctx.tick(600).unwrap();
+    }
+    let status =
+        campaign::engine::status(&linguist_store::Store::read_only(&root).unwrap(), id, 0).unwrap();
+    assert_eq!(status["status"], "running", "{status}");
+    assert_eq!(phases(&root, id), ["done"]);
 }
 
 #[test]
