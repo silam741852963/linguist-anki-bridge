@@ -1298,6 +1298,38 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
             json!(first)
         );
     }
+    // WP-24 (2166, ほっと): a kana word takes the candidate in its own
+    // script, not the other script's word that folds to the same reading
+    // and comes first (ホット "hot").
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let scripts = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "タベル", "definitions": ["hot"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["with relief"], "choice": sense(&second)}]}}]});
+        assert_eq!(
+            pick(&plan, scripts.clone()),
+            json!(second),
+            "the note's script"
+        );
+        // A katakana word keeps the katakana candidate.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "タベル".into();
+        vocab.reading = "タベル".into();
+        assert_eq!(
+            pick(&plan, scripts),
+            json!(first),
+            "katakana stays katakana"
+        );
+    }
     // WP-24 (414, 桁): a sense already chosen (by the agent) stays when its
     // review goes stale after a redraft.
     let kept = {

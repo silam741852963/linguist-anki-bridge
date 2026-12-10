@@ -4,6 +4,8 @@
 
 Faster campaigns.
 
+- **A kana word takes the sense in its own script**: katakana and hiragana fold together to match a reading, so the note ほっと ("with a feeling of relief") took the first candidate, the loanword ホット "hot", while its examples meant relief (WP-24 2166). Among candidates with the note's reading, one written in the note's own script now comes first.
+- **`claude-only-max` campaign preset**: Claude Code only at a 65% cap, 16 workers, prepare-ahead 32 / parallel 8.
 - **A hyphen in a note's reading no longer blocks its dictionary sense**: 順風満帆's pronunciation field reads じゅんぷう-まんぱん, which matched no candidate reading and held the note for review (WP-24 2071). Hyphens joining the words of a reading are now ignored; the long-vowel mark ー is unaffected.
 - **A held lease or busy database no longer pauses a campaign**: an apply that met "database is locked", then the failed run's unexpired lease on its two retries, counted three step failures and paused the campaign (WP-24 2059). Lease contention and a locked store are now waited out without counting as failures.
 - **English filler in a Japanese example is refused**: 舌禍 drew an example of 2,000 characters of English junk ahead of one Japanese sentence, which passed because the sentence held some Japanese (WP-24 2065). On Japanese, Chinese and Korean cards, a sentence with more than 20 Latin letters that outnumber its own script is now refused and drafted again.

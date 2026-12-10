@@ -1041,6 +1041,24 @@ fn decide(
                     let main = matching.remove(at);
                     matching.insert(0, main);
                 }
+                // Katakana and hiragana fold together to match a reading, but
+                // a kana word is written in one script: ほっと is "with a
+                // feeling of relief", not ホット "hot" (WP-24 2166, which
+                // took the loanword because it came first). A candidate in
+                // the note's own script wins over one in the other.
+                let script = |t: &Value| {
+                    t["reading"].as_str().is_some_and(|r| {
+                        let r = spoken(r);
+                        r == spoken(raw) || r == spoken(expression)
+                    })
+                };
+                if expression.chars().all(kana)
+                    && !script(matching[0])
+                    && let Some(at) = matching.iter().position(|t| script(t))
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
                 // Jisho notes a sense as the spelling's own ("esp. 遭う when
                 // in kanji"): 遭う is "to have (an accident)", not 会う's
                 // "to meet" (408: 山道で見知らぬ人に遭った).

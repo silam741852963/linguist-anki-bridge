@@ -157,6 +157,7 @@ Ends a session cleanly so the next one picks the campaign up where it stopped. E
 | `normal` | Codex / Claude Code | 65% / 65% | 6 | ramp |
 | `codex-only` | Codex only, no fallback | 65% / 65% (Claude Code unused) | 6 | ramp |
 | `claude-only` | Claude Code only, no fallback | 65% / 65% (Codex unused) | 10 | 24 / 8 |
+| `claude-only-max` | Claude Code only, no fallback | 65% / 65% (Codex unused) | 16 | 32 / 8 |
 | `claude-main` | Claude Code / Codex | 65% / 65% | 6 | ramp |
 | `claude-rapid` | Claude Code / Codex | 65% / 100% | 10 | 24 / 8 |
 | `all-out` | Claude Code / Codex | 100% / 100% | 10 | 24 / 8 |
