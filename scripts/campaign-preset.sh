@@ -26,6 +26,9 @@
 #   codex-rapid   Codex only, no fallback, cap 65%, 10 workers, prepare-ahead 24 /
 #                 parallel 8 (top speed within the Codex cap)
 #   codex-full    As codex-rapid but Codex cap 100% (temporary, until told to revert).
+#   claude-only   Claude Code only, no fallback (Codex never drafts), cap 65%,
+#                 10 workers, prepare-ahead 24 / parallel 8; the campaign waits
+#                 at the Claude Code cap
 #   claude-main   Claude Code main, Codex fallback, both 65%, ramp
 #   claude-rapid  Claude Code main, Codex fallback, Claude Code 100%, Codex 65%,
 #                 10 workers, prepare-ahead 24 / parallel 8
@@ -61,6 +64,7 @@ normal-rapid|codex|claude_code|65|65|10|24|8
 codex-only|codex|none|65|65|6|-|-
 codex-rapid|codex|none|65|65|10|24|8
 codex-full|codex|none|100|65|10|24|8
+claude-only|claude_code|none|65|65|10|24|8
 claude-main|claude_code|codex|65|65|6|-|-
 claude-rapid|claude_code|codex|65|100|10|24|8
 both-rapid|claude_code|codex|65|65|10|24|8
