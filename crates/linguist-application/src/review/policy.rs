@@ -219,8 +219,9 @@ fn stands_alone(phrase: &str, word: &str) -> bool {
     // A noun written with trailing kana (物干し) is glued to a kanji or
     // katakana noun right after it (物干し台, 物干しロープ); a verb or
     // adjective ending (見る人, 高い山) is not, nor an adverb's (WP-24 378:
-    // 前もって連絡する, いつの間にか眠って, 思わず笑う).
-    let inflecting = last.is_some_and(|c| "るうくすつぬぶむぐいてでにとずかもば".contains(c));
+    // 前もって連絡する, いつの間にか眠って, 思わず笑う), nor a word that
+    // ends in its particle (WP-24 2217: 別の方法, 別の日).
+    let inflecting = last.is_some_and(|c| "るうくすつぬぶむぐいてでにとずかもばのな".contains(c));
     let katakana = |c: char| matches!(c, '\u{30a1}'..='\u{30fa}' | 'ー');
     // A number is written with its counter (384: 二十六人, 二十六歳); one
     // numeral alone is also a word's first kanji (一緒).
@@ -656,6 +657,32 @@ fn english_uses(form: &str, sentence: &str) -> bool {
             .all(|alternatives| alternatives.iter().any(|alt| found(alt)))
 }
 
+/// The forms a kana verb ending takes before its conjugation: the stem with
+/// each kana of the ending's row, and its sound change (く: か き け こ い).
+fn conjugated(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let Some((last, base)) = chars.split_last() else {
+        return Vec::new();
+    };
+    let row: &[char] = match last {
+        'く' => &['か', 'き', 'く', 'け', 'こ', 'い'],
+        'ぐ' => &['が', 'ぎ', 'ぐ', 'げ', 'ご', 'い'],
+        'す' => &['さ', 'し', 'す', 'せ', 'そ'],
+        'つ' => &['た', 'ち', 'つ', 'て', 'と', 'っ'],
+        'ぬ' => &['な', 'に', 'ぬ', 'ね', 'の', 'ん'],
+        'ぶ' => &['ば', 'び', 'ぶ', 'べ', 'ぼ', 'ん'],
+        'む' => &['ま', 'み', 'む', 'め', 'も', 'ん'],
+        'う' => &['わ', 'い', 'う', 'え', 'お', 'っ'],
+        'る' => &['ら', 'り', 'る', 'れ', 'ろ', 'っ'],
+        _ => return Vec::new(),
+    };
+    if base.is_empty() {
+        return Vec::new();
+    }
+    let base: String = base.iter().collect();
+    row.iter().map(|k| format!("{base}{k}")).collect()
+}
+
 /// True when a generated collocation or nuance list names the expression
 /// (or its reading) itself as a phrase or contrast.
 fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bool {
@@ -713,6 +740,14 @@ fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bo
             stem(&expression),
             stem(&reading),
         ];
+        // A verb in kana conjugates its last kana (むく: むいて, むいた;
+        // かする: かすった). Its one-kana stem does not count alone, so the
+        // stem with each kana of its ending's row does (WP-24 2203, 2207:
+        // every example was dropped). A word ending in する is tried as a
+        // godan verb too (かする is 掠る, not か + する).
+        for word in [&expression, &reading] {
+            forms.extend(conjugated(word));
+        }
         // The written forms of the entry holding the selected sense count too:
         // a note written in kana (ほうとう) is used in kanji (宝刀) in a sentence.
         for form in vocab
@@ -1037,6 +1072,27 @@ fn decide(
                     && let Some(at) = matching
                         .iter()
                         .position(|t| kana_written(vocab, key(t).as_deref()))
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
+                // A note written as a する verb (セットする) is the verb: a
+                // noun sense first in the entry ("set (of things); combo")
+                // gives way to its first sense marked "Suru verb" ("setting
+                // up; preparing"), or every example uses the noun (WP-24
+                // 2279).
+                let suru = |t: &Value| {
+                    let key = t["choice"]["value"]["key"].as_str().unwrap_or_default();
+                    vocab.dictionary.iter().any(|entry| {
+                        entry.senses.iter().any(|sense| {
+                            sense.key == key && sense.labels.iter().any(|l| l == "Suru verb")
+                        })
+                    })
+                };
+                if expression.ends_with("する")
+                    && word.as_str() != expression
+                    && !suru(matching[0])
+                    && let Some(at) = matching.iter().position(|t| suru(t))
                 {
                     let main = matching.remove(at);
                     matching.insert(0, main);
@@ -1426,6 +1482,58 @@ mod compound_tests {
             "店員は客が急いでいることを察して、すぐに会計を済ませた。"
         ));
         assert!(!rejected("彼女の表情から、何かあったのだと察した。"));
+        // A kana verb with a one-kana stem, conjugated (WP-24 2203 むく,
+        // 2207 かする, read as 掠る and not か + する).
+        for (word, sentences) in [
+            ("むく", ["犬が歯をむいてうなった。", "思わず目をむいた。"]),
+            (
+                "かする",
+                [
+                    "ボールが私の肩をかすった。",
+                    "車が壁をかすって、傷がついた。",
+                ],
+            ),
+        ] {
+            {
+                let linguist_core::LearningContent::Vocabulary(v) = &mut document.content else {
+                    panic!()
+                };
+                v.expression = word.into();
+                v.reading = word.into();
+            }
+            for sentence in sentences {
+                assert!(
+                    !super::repeats_the_word(&document, "examples", &example(sentence)),
+                    "{word}: {sentence}"
+                );
+            }
+        }
+        {
+            let linguist_core::LearningContent::Vocabulary(v) = &mut document.content else {
+                panic!()
+            };
+            v.expression = "むく".into();
+            v.reading = "むく".into();
+        }
+        // Still no form of the word.
+        assert!(super::repeats_the_word(
+            &document,
+            "examples",
+            &example("リンゴの皮を切った。")
+        ));
+        // A word ending in its particle is followed by a noun (WP-24 2217).
+        {
+            let linguist_core::LearningContent::Vocabulary(v) = &mut document.content else {
+                panic!()
+            };
+            v.expression = "別の".into();
+            v.reading = "べつの".into();
+        }
+        assert!(!super::repeats_the_word(
+            &document,
+            "examples",
+            &example("別の方法を試してみましょう。")
+        ));
         {
             let linguist_core::LearningContent::Vocabulary(v) = &mut document.content else {
                 panic!()

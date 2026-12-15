@@ -1330,6 +1330,38 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
             "katakana stays katakana"
         );
     }
+    // WP-24 (2279, セットする): a note written as a する verb takes the
+    // entry's first "Suru verb" sense, not the noun sense listed first.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべする".into();
+        vocab.reading = "たべする".into();
+        vocab.dictionary[0].forms = vec!["たべ".into()];
+        vocab.dictionary[0].readings = vec!["たべ".into()];
+        for sense in &mut vocab.dictionary[0].senses {
+            sense.labels = if sense.key == second {
+                vec!["Noun".into(), "Suru verb".into()]
+            } else {
+                vec!["Noun".into()]
+            };
+        }
+        let verb = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべ", "definitions": ["set (of things)"], "choice": sense(&first)},
+            {"reading": "たべ", "definitions": ["setting up"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, verb.clone()), json!(second), "the verb's sense");
+        // The noun itself keeps dictionary order.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべ".into();
+        vocab.reading = "たべ".into();
+        assert_eq!(pick(&plan, verb), json!(first), "the noun's sense");
+    }
     // WP-24 (414, 桁): a sense already chosen (by the agent) stays when its
     // review goes stale after a redraft.
     let kept = {

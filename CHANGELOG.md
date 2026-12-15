@@ -4,6 +4,9 @@
 
 Faster campaigns.
 
+- **A する verb takes its verb sense**: セットする took the entry's first sense, the noun "set (of things); combo", and every example used the noun (WP-24 2279). A note written as a する verb now takes the entry's first sense marked "Suru verb".
+- **A conjugated kana verb counts in its examples**: むく's examples (歯をむいて, 目をむいた) and かする's (肩をかすった) were all dropped as not using the word, since the one-kana stem (む; か, with かする read as a する verb) is too short to count, and both cards went out with no example (WP-24 2203, 2207). The stem with each kana of the verb ending's row now counts, and a word ending in する is tried as a godan verb too.
+- **A word ending in its particle keeps its examples**: 別の's examples (別の方法, 別の日) were dropped as compounds because a kanji follows the word (WP-24 2217). A word ending in の or な is followed by its noun without making a compound, as a verb ending already was.
 - **A kana word takes the sense in its own script**: katakana and hiragana fold together to match a reading, so the note ほっと ("with a feeling of relief") took the first candidate, the loanword ホット "hot", while its examples meant relief (WP-24 2166). Among candidates with the note's reading, one written in the note's own script now comes first.
 - **`claude-only-max` campaign preset**: Claude Code only at a 65% cap, 16 workers, prepare-ahead 32 / parallel 8.
 - **A hyphen in a note's reading no longer blocks its dictionary sense**: 順風満帆's pronunciation field reads じゅんぷう-まんぱん, which matched no candidate reading and held the note for review (WP-24 2071). Hyphens joining the words of a reading are now ignored; the long-vowel mark ー is unaffected.
