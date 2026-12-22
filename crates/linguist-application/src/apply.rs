@@ -2076,6 +2076,43 @@ fn compare(digest: String, step: &IntentStep) -> Readback {
     }
 }
 
+/// A note's read-back against its step. Anki drops control characters
+/// (other than tab and newline) from a field on save, so a field written
+/// with one never reads back byte-identical: the expected projection with
+/// them dropped is the state the write produces, and matches as expected
+/// (WP-24 2303: a DEL in agglutinate's example left the apply's outcome
+/// unprovable; the renderer no longer writes them).
+fn note_readback(digest: String, step: &IntentStep) -> Result<Readback> {
+    readback_against(digest, &step.expected, &step.expected_digest)
+}
+
+fn readback_against(
+    digest: String,
+    expected: &serde_json::Value,
+    expected_digest: &str,
+) -> Result<Readback> {
+    if digest == expected_digest {
+        return Ok(Readback::Expected(digest));
+    }
+    if let Ok(mut expected) = serde_json::from_value::<NoteProjection>(expected.clone()) {
+        let mut dropped = false;
+        for value in expected.fields.values_mut() {
+            let kept: String = value
+                .chars()
+                .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+                .collect();
+            if kept != *value {
+                *value = kept;
+                dropped = true;
+            }
+        }
+        if dropped && digest_of(&expected)? == digest {
+            return Ok(Readback::Expected(expected_digest.to_owned()));
+        }
+    }
+    Ok(Readback::Different(digest))
+}
+
 pub(crate) fn read_step(
     port: &mut dyn ApplyPort,
     context: &Context,
@@ -2110,12 +2147,7 @@ pub(crate) fn read_step(
                         Some(context.target_model),
                         &inherited_ordinals(&step.effect),
                     );
-                    let digest = digest_of(&projection)?;
-                    Ok(if digest == step.expected_digest {
-                        Readback::Expected(digest)
-                    } else {
-                        Readback::Different(digest)
-                    })
+                    note_readback(digest_of(&projection)?, step)
                 }
                 many => Ok(Readback::Different(
                     canonical::digest("lab-apply-marker-candidates-v1", &many.len())
@@ -2131,12 +2163,7 @@ pub(crate) fn read_step(
                 return Ok(Readback::Unchanged);
             }
             let projection = project(&note, &context.retained(), Some(context.target_model));
-            let digest = digest_of(&projection)?;
-            Ok(if digest == step.expected_digest {
-                Readback::Expected(digest)
-            } else {
-                Readback::Different(digest)
-            })
+            note_readback(digest_of(&projection)?, step)
         }
         Effect::RestoreNote(restore) => {
             let Some(note) = port.note(restore.note_id)? else {
@@ -2370,7 +2397,16 @@ pub(crate) fn commit(
             &inherited_ordinals(effect),
         ),
     };
-    let projection_bytes = canonical::bytes(&projection).map_err(|e| e.to_string())?;
+    let mut projection_bytes = canonical::bytes(&projection).map_err(|e| e.to_string())?;
+    // Control characters Anki dropped on save are no change (see
+    // `note_readback`): the receipt then names the planned state it stands
+    // for, and the evidence below keeps the note exactly as read.
+    let actual = canonical::asset_digest(&projection_bytes);
+    if actual != last.expected_digest
+        && matches!(note_readback(actual, last)?, Readback::Expected(_))
+    {
+        projection_bytes = canonical::bytes(&last.expected).map_err(|e| e.to_string())?;
+    }
     if canonical::asset_digest(&projection_bytes) != last.expected_digest {
         journal.advance(|j| {
             j.state = OperationState::NeedsRecovery;
@@ -3125,4 +3161,38 @@ pub fn local_proposal(store: &Store, operation: Uuid) -> Result<LocalProposal> {
         rebinding_decisions: store.binding_decisions(operation)?.len(),
         next_live_check,
     })
+}
+
+#[cfg(test)]
+mod readback_tests {
+    use super::*;
+
+    fn projection(usage: &str) -> NoteProjection {
+        NoteProjection {
+            model_name: "Linguist English Vocabulary v1".into(),
+            model_manifest_digest: "m".into(),
+            fields: [("UsageExamples".to_owned(), usage.to_owned())].into(),
+            tags: vec!["lab::has::audio".into()],
+            cards: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_read_back_without_the_control_characters_anki_dropped_matches() {
+        // WP-24 2303: the plan wrote a DEL into agglutinate's example.
+        let planned = projection("will agglutinate \u{7f}rapidly.");
+        let expected = serde_json::to_value(&planned).unwrap();
+        let expected_digest = digest_of(&planned).unwrap();
+        let saved = digest_of(&projection("will agglutinate rapidly.")).unwrap();
+        assert!(matches!(
+            readback_against(saved, &expected, &expected_digest).unwrap(),
+            Readback::Expected(d) if d == expected_digest
+        ));
+        // Any other difference stays a difference.
+        let edited = digest_of(&projection("will agglutinate slowly.")).unwrap();
+        assert!(matches!(
+            readback_against(edited, &expected, &expected_digest).unwrap(),
+            Readback::Different(_)
+        ));
+    }
 }

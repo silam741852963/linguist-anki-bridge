@@ -139,6 +139,8 @@ struct World {
     lease_held: u32,
     /// Notes `plans generate` skips as GENERATION_ATTEMPTS_EXHAUSTED.
     spent: BTreeSet<String>,
+    /// Notes whose document has an empty example list.
+    bare: BTreeSet<String>,
     read_retries: u32,
     /// Retries the prepare job's attempt budget still allows (None: any).
     retry_budget: Option<u32>,
@@ -242,7 +244,7 @@ impl FakeCli {
                     "issues": if w.outage.get(n).is_some_and(|left| *left > 0) { json!([{"code": "AUDIO_SYNTHESIS_FAILED", "message": "VOICEVOX_UNAVAILABLE: engine down; no audio candidate was staged. Audio is optional."}]) }
                         else if let Some((left, error)) = w.dictionary_outage.get(n).filter(|(left, _)| *left > 0) { let _ = left; json!([{"code": "DICTIONARY_ENTRY_GENERATION_FAILED", "message": format!("DICTIONARY_ENTRY_FAILED: codex: {error}; author the meaning instead.")}]) }
                         else { json!([]) },
-                    "content": {"kind": "vocabulary", "body": {"meaning": if w.dictionary_outage.get(n).is_some_and(|(left, _)| *left > 0) || w.unlooked.contains(n) { "" } else { "meaning" },
+                    "content": {"kind": "vocabulary", "body": {"examples": if w.bare.contains(n) { json!([]) } else { json!([{"sentence": "s"}]) }, "meaning": if w.dictionary_outage.get(n).is_some_and(|(left, _)| *left > 0) || w.unlooked.contains(n) { "" } else { "meaning" },
                         "dictionary": if w.unlooked.contains(n) { json!([]) } else { json!([{"sense": "x"}]) }}},
                     "media": [],
                     "sources": if w.unlooked.contains(n) { json!([{"kind": "vocabulary_split_request_v1", "location": "local_split_request"}]) } else { json!([{"location": format!("anki_note:{n}")}]) },
@@ -601,11 +603,20 @@ impl FakeCli {
             {
                 w.checkpoint_gone -= 1;
                 let (_, items, _) = w.apply_jobs[*job].clone();
+                let stop = w
+                    .checkpoint_gone_stop
+                    .unwrap_or("CHECKPOINT_ARTIFACT_MISSING");
+                // A refused checkpoint fails every item with its own code
+                // (WP-24 2862: job 72ad3dcc's one item, CHECKPOINT_REUSE_
+                // REJECTED, nothing pending); a session ending leaves the
+                // rest pending.
                 let left = items
                     .iter()
                     .enumerate()
                     .map(|(i, item)| {
-                        let state = if i == 0 {
+                        let state = if stop.starts_with("CHECKPOINT_") {
+                            ("failed".into(), stop.into())
+                        } else if i == 0 {
                             ("failed".into(), "CHECKPOINT_ARTIFACT_MISSING".into())
                         } else {
                             ("pending".into(), String::new())
@@ -1396,6 +1407,35 @@ fn a_batch_whose_drafts_failed_is_never_ready() {
         ctx.tick(600).unwrap();
     }
     assert_eq!(phases(&root, id), ["ready"]);
+}
+
+#[test]
+fn a_note_that_ran_out_of_drafts_without_an_example_is_deferred() {
+    // WP-24 2578 兆: every draft came back with placeholder examples; the
+    // note ran out of drafts and reached ready with none.
+    let root = std::env::temp_dir().join(format!("lab-campaign-bare-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().spent.insert("101".into());
+    cli.world.lock().unwrap().bare.insert("101".into());
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..3 {
+        ctx.tick(600).unwrap();
+    }
+    assert_eq!(phases(&root, id), ["ready"]);
+    let record = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, 1)
+        .unwrap();
+    let data = BatchData::from_value(&record.data).unwrap();
+    assert!(data.deferred.contains_key("101"), "{:?}", data.deferred);
+    assert!(!data.settled.iter().any(|n| n == "101"), "{:?}", data.settled);
 }
 
 #[test]

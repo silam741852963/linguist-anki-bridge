@@ -171,8 +171,22 @@ pub fn validate(doc: &LearningDocument) -> Vec<Issue> {
                     crate::review::dictionary_readings(entry, v.expression.trim())
                         .is_ok_and(|own| readings.iter().all(|r| own.contains(r)))
                 });
+            // A kana line that is the note's own reading, or its polite ます
+            // form, spells the word listed beside it (WP-24 2537: 出来るように
+            // / できるように, 為れる / される / されます): one word, not a split.
+            let mut words = vocabulary_units(&v.expression);
+            if words.iter().any(|w| !is_kana(w)) {
+                words.retain(|w| {
+                    !(is_kana(w)
+                        && all.iter().any(|r| {
+                            w == r
+                                || r.strip_suffix('る')
+                                    .is_some_and(|stem| *w == format!("{stem}ます"))
+                        }))
+                });
+            }
             if japanese
-                && (vocabulary_units(&v.expression).len() > 1
+                && (words.len() > 1
                     || readings.len() > 1 && !one_entry && readings.iter().all(|r| is_kana(r)))
             {
                 add(

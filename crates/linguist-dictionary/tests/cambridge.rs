@@ -323,3 +323,33 @@ fn british_senses_the_american_block_lacks_are_added() {
     )["Meaning"];
     assert!(meaning.contains("blood vessel or nerve"), "{meaning}");
 }
+
+#[test]
+fn a_definition_the_page_repeats_is_one_sense() {
+    // WP-24 2848: pronoun's American block repeats "a word that is used
+    // instead of a noun". Two senses under one key are ambiguous, the review
+    // offered neither, and the British gender-identity sense was the only
+    // choice left.
+    let html = include_str!("fixtures/cambridge-tenacious.html");
+    let start = html
+        .find(r#"<div class="def-block ddef_block " data-wl-senseid="CACD_00018136_01">"#)
+        .unwrap();
+    let (mut depth, mut end, mut at) = (0i32, start, start);
+    while let Some(next) = html[at..].find("<div").into_iter().chain(html[at..].find("</div>")).min() {
+        let tag = &html[at + next..];
+        depth += if tag.starts_with("</div>") { -1 } else { 1 };
+        at += next + if tag.starts_with("</div>") { 6 } else { 4 };
+        if depth == 0 {
+            end = at;
+            break;
+        }
+    }
+    let block = &html[start..end];
+    let doubled = format!("{}{block}{}", &html[..end], &html[end..]);
+    let once = page("tenacious", html);
+    let twice = page("tenacious", &doubled);
+    let keys = |p: &linguist_dictionary::DictionaryPage| {
+        p.entries.iter().flat_map(|e| &e.senses).map(|s| s.key.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&twice), keys(&once), "the repeated definition is one sense");
+}

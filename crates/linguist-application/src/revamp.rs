@@ -52,13 +52,19 @@ fn has_ruby_text(raw: &str) -> bool {
     false
 }
 
+/// Each marker becomes a line break: readings that each follow their own
+/// recording (`[sound:表.mp3]ひょう[sound:表 (1).mp3]おもて`, WP-24 2427)
+/// stay separate units instead of running together as `ひょうおもて`.
 fn strip_sound_markers(raw: &str) -> String {
     let mut out = String::new();
     let mut rest = raw;
     while let Some(start) = rest.find("[sound:") {
         out.push_str(&rest[..start]);
         match rest[start..].find(']') {
-            Some(end) => rest = &rest[start + end + 1..],
+            Some(end) => {
+                out.push_str("<br>");
+                rest = &rest[start + end + 1..];
+            }
             None => {
                 // Malformed marker: keep it verbatim (its media issue is separate).
                 out.push_str(&rest[start..]);
@@ -1211,6 +1217,24 @@ pub fn native_history_request(
             task_map,
         },
     })
+}
+
+#[cfg(test)]
+mod sound_marker_tests {
+    #[test]
+    fn readings_after_their_own_recordings_stay_apart() {
+        let raw = "[sound:pronunciation_ja_表.mp3]<span style=\"color: rgb(34, 34, 34);\">ひょう</span>[sound:pronunciation_ja_表 (1).mp3]<span>おもて</span>";
+        let text = super::visible_text(&super::strip_sound_markers(raw));
+        assert_eq!(text, "ひょう\nおもて");
+        assert_eq!(
+            linguist_core::validation::vocabulary_units(&text),
+            ["ひょう", "おもて"]
+        );
+        assert_eq!(
+            super::visible_text(&super::strip_sound_markers("猫 [sound:cat.mp3]")),
+            "猫"
+        );
+    }
 }
 
 #[cfg(test)]

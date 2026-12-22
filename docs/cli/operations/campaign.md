@@ -155,6 +155,7 @@ Ends a session cleanly so the next one picks the campaign up where it stopped. E
 | preset | provider / fallback | caps (Codex / Claude Code) | workers | limits |
 |---|---|---|---|---|
 | `normal` | Codex / Claude Code | 65% / 65% | 6 | ramp |
+| `normal-max` | Codex / Claude Code | 65% / 65% | 16 | 32 / 8 |
 | `codex-only` | Codex only, no fallback | 65% / 65% (Claude Code unused) | 6 | ramp |
 | `claude-only` | Claude Code only, no fallback | 65% / 65% (Codex unused) | 10 | 24 / 8 |
 | `claude-only-max` | Claude Code only, no fallback | 65% / 65% (Codex unused) | 16 | 32 / 8 |

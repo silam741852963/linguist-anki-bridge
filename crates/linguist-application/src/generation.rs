@@ -1382,6 +1382,29 @@ pub fn validate_output(
     {
         return Err("GENERATION_EXAMPLE_LANGUAGE".into());
     }
+    // A word of eight or more characters with digits between letters is a
+    // placeholder, not language (WP-24 2435: 視聴 drew `x123tstsent Sentence
+    // 1 視聴` = `x123tsttrans Translation 1` from gpt-6.1-sol, short enough
+    // to pass the filler rule above); a model name ending in digits
+    // (iPhone15) is not. Checked in sentences and translations alike.
+    let placeholder = |text: &str| {
+        text.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| {
+                let first_digit = word.find(|c: char| c.is_ascii_digit());
+                let last_digit = word.rfind(|c: char| c.is_ascii_digit());
+                word.len() >= 8
+                    && first_digit.zip(last_digit).is_some_and(|(first, last)| {
+                        word[..first].chars().any(|c| c.is_ascii_alphabetic())
+                            && word[last + 1..].chars().any(|c| c.is_ascii_alphabetic())
+                    })
+            })
+    };
+    if examples
+        .iter()
+        .any(|example| placeholder(&example.sentence) || placeholder(&example.translation))
+    {
+        return Err("GENERATION_EXAMPLE_LANGUAGE".into());
+    }
     // Hangul on a Japanese card is a model slip (決して: 絶대로 for 絶対に, a
     // gemma4:12b draft): nothing a Japanese card shows is written in it.
     let hangul = |c: char| matches!(c, '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}' | '\u{ac00}'..='\u{d7af}');

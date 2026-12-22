@@ -1067,6 +1067,13 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
     plan.documents[0].regions[0].text =
         "1. to eat 2. to live on (one's salary, income, savings)".into();
     assert_eq!(chosen(&plan), first);
+    // WP-24 (2856, 個): the page lists every numbered sense, words the first
+    // differently ("counter for articles") and quotes the second whole: the
+    // list names no sense, so dictionary order stands.
+    plan.documents[0].regions[0].text =
+        "Counter 1. counter for articles ② to live on (one's salary, income, savings) usu 個"
+            .into();
+    assert_eq!(chosen(&plan), first, "a numbered list names no sense");
     plan.documents[0].regions[0].text = "1. to live on (e.g. a salary)".into();
     assert_eq!(chosen(&plan), second);
     // WP-24 (371, 円): the screenshot shows "yen" first and "circle" second.
@@ -1220,6 +1227,21 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
         json!(first),
         "会う keeps the first sense"
     );
+    // WP-24 (2852 丸, 2830 歌う): the note is the entry's main spelling, so
+    // "esp. 丸" (castle enclosure, against 円) sets nothing apart for it.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "遭う".into();
+        vocab.dictionary[0].forms = vec!["遭う".into(), "会う".into()];
+        assert_eq!(
+            pick(&plan, templates("circle", "enclosure inside a castle's walls")),
+            json!(first),
+            "the main spelling keeps the first sense"
+        );
+    }
     // WP-24 (465, 臭う): Jisho writes "usu. 臭う" on "to stink" and
     // "usu. 匂う" on "to be fragrant"; 臭う takes its own.
     {
@@ -1329,6 +1351,146 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
             json!(first),
             "katakana stays katakana"
         );
+    }
+    // WP-24 (2725, ランプ): a kana word takes the entry written as the note,
+    // not an acronym spelled in Latin letters that Jisho lists first
+    // (ＬＡＭＰ "solution stack").
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let mut lamp = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["ＴＡＢＥＲＵ".into()];
+        lamp.senses.retain(|s| s.key == second);
+        lamp.forms = vec!["たべる".into()];
+        vocab.dictionary.push(lamp);
+        let acronym = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["software stack"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["lamp"], "choice": sense(&second)}]}}]});
+        assert_eq!(
+            pick(&plan, acronym.clone()),
+            json!(second),
+            "the entry written as the note"
+        );
+        // Written in letters, the note keeps the acronym.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "ＴＡＢＥＲＵ".into();
+        assert_eq!(pick(&plan, acronym), json!(first));
+    }
+    // WP-24 (2748, アマ): among kana-written words, the common one wins over
+    // a rare one Jisho lists first (阿媽 "amah", usually written in kana).
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let mut amateur = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["阿媽".into()];
+        vocab.dictionary[0].senses[0].labels = vec!["Usually written using kana alone".into()];
+        vocab.dictionary[0]
+            .metadata
+            .insert("is_common".into(), vec!["false".into()]);
+        amateur.senses.retain(|s| s.key == second);
+        amateur.forms = vec![];
+        amateur.metadata.insert("is_common".into(), vec!["true".into()]);
+        vocab.dictionary.push(amateur);
+        let rare = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["amah"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["amateur"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, rare.clone()), json!(second), "the common word");
+        // Both common: dictionary order stands.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.dictionary[0]
+            .metadata
+            .insert("is_common".into(), vec!["true".into()]);
+        assert_eq!(pick(&plan, rare), json!(first));
+    }
+    // WP-24 (2867, かさ): a rare word Jisho writes in kana (毬 "cone") does
+    // not pass the common word written in kanji (傘 "umbrella"); (2850,
+    // こしょう( を振る)) a hint after the word leaves it a kana word, so the
+    // common kana-written 胡椒 "pepper" passes 故障 "fault".
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let mut cone = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["傘".into()];
+        vocab.dictionary[0]
+            .metadata
+            .insert("is_common".into(), vec!["true".into()]);
+        cone.senses.retain(|s| s.key == second);
+        cone.forms = vec!["毬".into()];
+        cone.senses[0].labels = vec!["Usually written using kana alone".into()];
+        cone.metadata.insert("is_common".into(), vec!["false".into()]);
+        vocab.dictionary.push(cone);
+        let umbrella = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["umbrella"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["cone"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, umbrella.clone()), json!(first), "the common kanji word");
+        // Both common, a hint after the word: the kana-written word wins.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる( を振る)".into();
+        vocab.dictionary[1]
+            .metadata
+            .insert("is_common".into(), vec!["true".into()]);
+        assert_eq!(pick(&plan, umbrella), json!(second), "a hinted kana word");
+    }
+    // WP-24 (2801, (Nを) ふる): a particle hint names the verb's valency:
+    // (Nを) takes the transitive 振る "to wave", not 降る "to fall" listed
+    // first; (Nが) takes the intransitive one.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "(Nを) たべる".into();
+        vocab.reading = "たべる".into();
+        for sense in &mut vocab.dictionary[0].senses {
+            sense.labels = if sense.key == second {
+                vec!["Godan verb".into(), "Transitive verb".into()]
+            } else {
+                vec!["Godan verb".into(), "Intransitive verb".into()]
+            };
+        }
+        let verbs = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["to fall"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["to wave"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, verbs.clone()), json!(second), "(Nを) is transitive");
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "(Nが) たべる".into();
+        assert_eq!(pick(&plan, verbs.clone()), json!(first), "(Nが) is intransitive");
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        assert_eq!(pick(&plan, verbs), json!(first), "no hint: dictionary order");
     }
     // WP-24 (2279, セットする): a note written as a する verb takes the
     // entry's first "Suru verb" sense, not the noun sense listed first.
@@ -1817,4 +1979,82 @@ fn spellings_of_one_word_are_one_note_and_separate_words_still_split() {
             .iter()
             .any(|i| i.code == "VOCAB_SPLIT_REQUIRED")
     );
+    // A kana line that is the note's reading, or its ます form, spells the
+    // word beside it (WP-24 2537).
+    for (word, reading) in [
+        ("出来るように\nできるように", "で き るように"),
+        ("為れる\nされる\nされます", "され る"),
+    ] {
+        let document = prepare(word, reading);
+        assert!(
+            !document
+                .issues
+                .iter()
+                .any(|i| i.code == "VOCAB_SPLIT_REQUIRED"),
+            "{word}: {:?}",
+            document.issues
+        );
+    }
+}
+
+// WP-24 (2767, ビラ): a Japanese dictionary screenshot's headword brackets
+// (`びら【▽片／▽枚】`) name the entry: "handbill" under 片／枚 wins over the
+// common "villa" Jisho lists first. Senses of one entry are left to the
+// screenshot's sense match.
+#[test]
+fn a_screenshot_headword_names_the_entry() {
+    use linguist_application::review::policy;
+    let f = Fixture::new();
+    let mut plan = two_sense_plan(&f);
+    let (first, second) = (sense_key(&plan, 0, 0), sense_key(&plan, 0, 1));
+    let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+        panic!()
+    };
+    vocab.expression = "たべる".into();
+    vocab.reading = "たべる".into();
+    let mut handbill = vocab.dictionary[0].clone();
+    vocab.dictionary[0].senses.retain(|s| s.key == first);
+    vocab.dictionary[0].forms = vec![];
+    handbill.senses.retain(|s| s.key == second);
+    handbill.forms = vec!["片".into(), "枚".into()];
+    vocab.dictionary.push(handbill);
+    let sense = |key: &str| json!({"decision": "sense_with_reading", "value": {"key": key, "reading": "たべる"}});
+    let id = plan.documents[0].id;
+    let batch = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+    {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+     "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+        {"reading": "たべる", "choice": sense(&first)},
+        {"reading": "たべる", "choice": sense(&second)}]}}]});
+    let chosen = |plan: &PlanRevision| {
+        policy::fill(&policy::Policy::builtin(), plan, &batch)
+            .unwrap()
+            .batch
+            .unwrap()["decisions"][0]["choice"]["value"]["key"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(chosen(&plan), first, "dictionary order without a screenshot");
+    let source_id = plan.documents[0].sources[0].id;
+    plan.documents[0]
+        .regions
+        .push(linguist_core::records::SourceRegion {
+            id: uuid::Uuid::new_v4(),
+            source_id,
+            image_digest: "a".repeat(64),
+            bounds: [0, 0, 10, 10],
+            reading_order: 0,
+            engine: "tesseract".into(),
+            settings_digest: "b".repeat(64),
+            text: "U5 【“ 片ノ “ 枚】の解説".into(),
+            confidence: Some(0.9),
+            language: Language::try_from("ja".to_owned()).unwrap(),
+        });
+    assert_eq!(chosen(&plan), second, "the entry the headword names");
+    // Both senses in one entry: the headword chooses nothing.
+    let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+        panic!()
+    };
+    vocab.dictionary[0].forms = vec!["片".into()];
+    assert_eq!(chosen(&plan), first, "two entries named: dictionary order");
 }

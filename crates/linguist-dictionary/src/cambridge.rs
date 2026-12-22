@@ -28,9 +28,13 @@ const MAX_WORDS: usize = 24;
 fn select(css: &str) -> Selector {
     Selector::parse(css).expect("static selector")
 }
+/// Control characters dropped too: Anki removes them on save, so a field
+/// holding one never reads back as written (WP-24 2303: a DEL in Cambridge's
+/// example "the blood platelets will agglutinate rapidly").
 fn text(node: ElementRef) -> String {
     node.text()
         .collect::<String>()
+        .replace(|c: char| c.is_control(), " ")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -49,6 +53,7 @@ fn definition_text(node: ElementRef) -> String {
         })
         .map(|(_, t)| t.to_string())
         .collect::<String>()
+        .replace(|c: char| c.is_control(), " ")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -510,6 +515,15 @@ pub fn parse_page(
         }
         covered.extend(found_here);
     }
+    // A definition the page repeats (pronoun's "a word that is used instead
+    // of a noun") is one sense: two senses under one key are ambiguous, the
+    // review offered neither, and the British "Someone's pronouns are…" was
+    // left as the only choice (WP-24 2848). The first copy stays.
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in &mut entries {
+        entry.senses.retain(|sense| seen.insert(sense.key.clone()));
+    }
+    entries.retain(|entry| !entry.senses.is_empty());
     if entries.len() > max_entries {
         return Err(Error::EntryLimit);
     }
@@ -558,5 +572,24 @@ impl MediaClient {
             return Err(linguist_provider::ReadError::Policy);
         }
         Ok(self.reader.get(&url, accept)?.bytes)
+    }
+}
+
+#[cfg(test)]
+mod control_tests {
+    #[test]
+    fn control_characters_leave_the_text() {
+        let html = scraper::Html::parse_fragment(
+            "<span class=\"eg\">the blood platelets will agglutinate \u{7f}rapidly</span>",
+        );
+        let node = html.select(&super::select(".eg")).next().unwrap();
+        assert_eq!(
+            super::text(node),
+            "the blood platelets will agglutinate rapidly"
+        );
+        assert_eq!(
+            super::definition_text(node),
+            "the blood platelets will agglutinate rapidly"
+        );
     }
 }

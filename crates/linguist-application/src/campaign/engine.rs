@@ -976,8 +976,36 @@ impl Context<'_> {
                 ));
             }
         }
+        // A vocabulary note that ran out of drafts with no example at all is
+        // no card to keep (WP-24 2578 兆, 2537 治る: every draft came back
+        // with placeholder examples and the note reached ready with none):
+        // it is left unchanged in Anki.
+        let bare: std::collections::BTreeSet<String> = if spent.is_empty() {
+            Default::default()
+        } else {
+            self.plan_show(&data, false)?["documents"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|d| {
+                    d["content"]["kind"] == "vocabulary"
+                        && d["content"]["body"]["examples"]
+                            .as_array()
+                            .is_some_and(|e| e.is_empty())
+                })
+                .filter_map(|d| self.note_of(&data, d["id"].as_str().unwrap_or_default()))
+                .collect()
+        };
         for note in spent {
             if data.deferred.contains_key(&note) {
+                continue;
+            }
+            if bare.contains(&note) {
+                data.deferred.insert(
+                    note.clone(),
+                    "AGENT: no examples after every draft; requeue after a fix".into(),
+                );
+                data.needs.remove(&note);
                 continue;
             }
             // The agent settled every such note in WP-24 (about ten times, and
@@ -1276,9 +1304,18 @@ impl Context<'_> {
                 // A checkpoint file gone before the write (retention once
                 // pruned a shared one) leaves the item unwritten: a follow-up
                 // job takes a fresh checkpoint.
-                let transient = ["TIMEOUT", "CONNECTION", "UNAVAILABLE", CHECKPOINT_GONE]
-                    .iter()
-                    .any(|t| code.contains(t));
+                // A checkpoint refused as too old (WP-24 2862: job 72ad3dcc's
+                // one item) is the same: nothing was written, and the
+                // campaign paused when no item was left to carry on.
+                let transient = [
+                    "TIMEOUT",
+                    "CONNECTION",
+                    "UNAVAILABLE",
+                    CHECKPOINT_GONE,
+                    CHECKPOINT_STALE,
+                ]
+                .iter()
+                .any(|t| code.contains(t));
                 match (state, note) {
                     ("committed", Some(note)) if !data.committed.contains(&note) => {
                         data.committed.push(note)

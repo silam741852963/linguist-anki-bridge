@@ -373,14 +373,26 @@ fn screenshot_sense<'a>(
     // entry's "lễ mừng; chúc mừng" (400: 祝い got "congratulatory gift").
     let mut regions: Vec<_> = document.regions.iter().collect();
     regions.sort_by_key(|region| region.reading_order);
-    let seen = words(
-        &regions
-            .iter()
-            .take_while(|region| !comments_header(&region.text))
-            .map(|region| region.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" "),
-    );
+    let text = regions
+        .iter()
+        .take_while(|region| !comments_header(&region.text))
+        .map(|region| region.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    // A page listing the entry's numbered senses ("1. counter for articles
+    // … ② counter for military units") shows them all and names none: a
+    // later sense quoted whole outscored the first one the page words
+    // differently (WP-24 2856: 個 took "counter for military units").
+    let numbered = |n: &str, circled: char| {
+        text.contains(circled)
+            || text
+                .split_whitespace()
+                .any(|w| w == format!("{n}.") || w.starts_with(&format!("{n}.")) && w.len() > 2)
+    };
+    if numbered("1", '①') && numbered("2", '②') {
+        return None;
+    }
+    let seen = words(&text);
     if seen.is_empty() {
         return None;
     }
@@ -419,6 +431,65 @@ fn screenshot_sense<'a>(
     // "to commit (a sin, etc.)" over "to make" (474).
     let named = shared >= 2 || shared == total;
     (shared > 0 && named && shared * next_total > next * total).then_some(best)
+}
+
+/// The candidate whose entry a Japanese dictionary screenshot names in its
+/// headword brackets (`びら【▽片／▽枚】`, OCR `【“ 片ノ “ 枚】`): the learner's
+/// page settles which same-reading word the note is (WP-24, 2767: ビラ took
+/// the common "villa"; the learner's page was 片／枚 "handbill"). Only one
+/// entry may match; the first of its senses is taken.
+fn headword_sense<'a>(
+    vocab: &linguist_core::Vocabulary,
+    document: &LearningDocument,
+    matching: &[&'a Value],
+) -> Option<&'a Value> {
+    let kanji = |c: char| matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}');
+    let bracketed: Vec<String> = document
+        .regions
+        .iter()
+        .flat_map(|region| {
+            region
+                .text
+                .split('【')
+                .skip(1)
+                .filter_map(|rest| rest.split_once('】').map(|(inside, _)| inside.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if bracketed.is_empty() {
+        return None;
+    }
+    let entry_of = |t: &Value| {
+        let key = t["choice"]["value"]["key"].as_str().unwrap_or_default();
+        vocab
+            .dictionary
+            .iter()
+            .position(|entry| entry.senses.iter().any(|sense| sense.key == key))
+    };
+    let named: Vec<(&'a Value, usize)> = matching
+        .iter()
+        .copied()
+        .filter_map(|t| {
+            let at = entry_of(t)?;
+            vocab.dictionary[at]
+                .forms
+                .iter()
+                .any(|form| {
+                    form.chars().any(kanji) && bracketed.iter().any(|inside| inside.contains(form.as_str()))
+                })
+                .then_some((t, at))
+        })
+        .collect();
+    let (first, at) = *named.first()?;
+    // Every candidate already in that entry: nothing to choose between
+    // entries, and the sense within it is screenshot_sense's (得意).
+    if !named.iter().all(|(_, other)| *other == at)
+        || matching.iter().all(|t| entry_of(t) == Some(at))
+    {
+        return None;
+    }
+    let own: Vec<&'a Value> = named.iter().map(|(t, _)| *t).collect();
+    Some(screenshot_sense(vocab, document, &own).unwrap_or(first))
 }
 
 /// The header of a dictionary page's reader comments ("Có 9 ý kiến đóng
@@ -480,6 +551,52 @@ fn kana_written(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
     })
 }
 
+/// The forms of the entry holding this sense.
+fn entry_forms<'a>(vocab: &'a linguist_core::Vocabulary, key: Option<&str>) -> &'a [String] {
+    let Some(key) = key else { return &[] };
+    vocab
+        .dictionary
+        .iter()
+        .find(|entry| entry.senses.iter().any(|sense| sense.key == key))
+        .map_or(&[], |entry| entry.forms.as_slice())
+}
+
+/// The sense carries this Jisho part-of-speech label.
+fn labelled(vocab: &linguist_core::Vocabulary, key: Option<&str>, label: &str) -> bool {
+    let Some(key) = key else { return false };
+    vocab
+        .dictionary
+        .iter()
+        .flat_map(|entry| &entry.senses)
+        .any(|sense| sense.key == key && sense.labels.iter().any(|l| l == label))
+}
+
+/// Jisho marks the sense's entry as a common word.
+fn common(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
+    let Some(key) = key else { return false };
+    vocab.dictionary.iter().any(|entry| {
+        entry.senses.iter().any(|sense| sense.key == key)
+            && entry
+                .metadata
+                .get("is_common")
+                .is_some_and(|v| v.iter().any(|x| x == "true"))
+    })
+}
+
+/// The sense's entry is written in Latin letters only (ＬＡＭＰ, LAMP).
+fn spelled_in_letters(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
+    let letter = |c: char| {
+        c.is_ascii_alphabetic() || matches!(c, '\u{ff21}'..='\u{ff3a}' | '\u{ff41}'..='\u{ff5a}')
+    };
+    let forms = entry_forms(vocab, key);
+    !forms.is_empty() && forms.iter().all(|form| form.chars().any(letter))
+}
+
+/// The sense's entry has this exact written form.
+fn spelled_as(vocab: &linguist_core::Vocabulary, key: Option<&str>, expression: &str) -> bool {
+    entry_forms(vocab, key).iter().any(|form| form == expression)
+}
+
 /// Jisho's note on a sense marks it as this spelling's ("esp. 遭う when in
 /// kanji").
 fn spelled_sense(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
@@ -488,9 +605,15 @@ fn spelled_sense(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> bool {
     // "to be fragrant" over its own "to stink").
     let expression = vocab.expression.trim();
     let markers = [format!("esp. {expression}"), format!("usu. {expression}")];
+    // The note on a sense sets one spelling apart from the entry's others,
+    // so it speaks for a note written in a secondary spelling only: 丸 and
+    // 歌う are their entries' main spellings, and "esp. 丸" (castle
+    // enclosure, against 円) or "esp. 歌う, 詠う" (to sing of in a poem)
+    // took a rare sense over "circle" and "to sing" (WP-24 2852, 2830).
     vocab
         .dictionary
         .iter()
+        .filter(|entry| entry.forms.first().map(String::as_str) != Some(expression))
         .filter_map(|entry| entry.metadata.get(&format!("sense:{key}:raw_json")))
         .flatten()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -1067,11 +1190,62 @@ fn decide(
                 // share the reading (WP-24: そう took 僧 "monk", どうか 銅貨
                 // "copper coin", いいね 言い値 "asking price").
                 let key = |t: &Value| t["choice"]["value"]["key"].as_str().map(str::to_owned);
-                if expression.chars().all(kana)
-                    && !kana_written(vocab, key(matching[0]).as_deref())
+                // A kana word is not an acronym the dictionary spells in Latin
+                // letters and reads the same (WP-24, 2725: ランプ took ＬＡＭＰ,
+                // "solution stack of free, open source software", over the
+                // entry written ランプ, "lamp; light").
+                if !word.is_empty() && word.chars().all(kana)
+                    && spelled_in_letters(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching
                         .iter()
-                        .position(|t| kana_written(vocab, key(t).as_deref()))
+                        .position(|t| spelled_as(vocab, key(t).as_deref(), &word))
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
+                // A rare word Jisho writes in kana does not pass a common one
+                // written in kanji: かさ took 毬 "cone (e.g. pine)" over 傘
+                // "umbrella" (WP-24 2867).
+                let first_common = common(vocab, key(matching[0]).as_deref());
+                if !word.is_empty() && word.chars().all(kana)
+                    && !kana_written(vocab, key(matching[0]).as_deref())
+                    && let Some(at) = matching.iter().position(|t| {
+                        kana_written(vocab, key(t).as_deref())
+                            && (!first_common || common(vocab, key(t).as_deref()))
+                    })
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
+                // A particle hint in the note names the verb's valency: (Nを)
+                // ふる is 振る "to wave", transitive, not 降る "to fall"
+                // that Jisho lists first (WP-24 2801); (Nが) asks the
+                // intransitive one.
+                let wanted = if vocab.expression.contains("を)") || vocab.expression.contains("を）") {
+                    Some(("Transitive verb", "Intransitive verb"))
+                } else if vocab.expression.contains("が)") || vocab.expression.contains("が）") {
+                    Some(("Intransitive verb", "Transitive verb"))
+                } else {
+                    None
+                };
+                if let Some((want, other)) = wanted
+                    && labelled(vocab, key(matching[0]).as_deref(), other)
+                    && !labelled(vocab, key(matching[0]).as_deref(), want)
+                    && let Some(at) = matching
+                        .iter()
+                        .position(|t| labelled(vocab, key(t).as_deref(), want))
+                {
+                    let main = matching.remove(at);
+                    matching.insert(0, main);
+                }
+                // Among kana-written words, a rare one Jisho lists first gives
+                // way to the common word (WP-24, 2748: アマ took 阿媽 "amah",
+                // the learner's screenshot said "amateur", Jisho's common アマ).
+                if !word.is_empty() && word.chars().all(kana)
+                    && !common(vocab, key(matching[0]).as_deref())
+                    && let Some(at) = matching.iter().position(|t| {
+                        common(vocab, key(t).as_deref()) && kana_written(vocab, key(t).as_deref())
+                    })
                 {
                     let main = matching.remove(at);
                     matching.insert(0, main);
@@ -1108,7 +1282,7 @@ fn decide(
                         r == spoken(raw) || r == spoken(expression)
                     })
                 };
-                if expression.chars().all(kana)
+                if !word.is_empty() && word.chars().all(kana)
                     && !script(matching[0])
                     && let Some(at) = matching.iter().position(|t| script(t))
                 {
@@ -1123,7 +1297,8 @@ fn decide(
                     .copied()
                     .find(|t| spelled_sense(vocab, t["choice"]["value"]["key"].as_str()));
                 return Ok(choice(
-                    screenshot_sense(vocab, document, &matching)
+                    headword_sense(vocab, document, &matching)
+                        .or_else(|| screenshot_sense(vocab, document, &matching))
                         .or(spelled)
                         .unwrap_or(matching[0]),
                 ));

@@ -44,7 +44,11 @@ path or `cd` (only that exact command prefix is allowed).
      with `plans resolve PLAN ISSUE --decision FILE` using one template's
      `choice` (write FILE with the Write tool: the request identity from
      `plans show --issues-only` plus `"actor": "claude-agent"` and the
-     `choice`). No clear match: defer.
+     `choice`). No clear match: pick the entry holding the word's common
+     sense yourself. Sense rule (user, 2026-12-18): the card should carry
+     every sense of the word; when the rendered Meaning lists the common
+     sense (the selected entry's senses are all shown), approve, even if the
+     drafted gloss names a rarer one. Decide; never defer for a hand look.
    - `IMAGE_CLASS_MIXED` / `IMAGE_CLASS_UNCERTAIN` / `IMAGE_NOT_CLASSIFIED`
      / `IMAGE_CLASSIFICATION_REVIEW`: copy the image with
      `campaign asset DIGEST --output /tmp/lab-campaign-DIGEST.png` and look
@@ -60,10 +64,13 @@ path or `cd` (only that exact command prefix is allowed).
      the role reopens the item's other reviews; the next policy pass settles
      them.
    - `SPLIT_CANDIDATE` / `VOCAB_SPLIT_REQUIRED`: look at the word. Several
-     separate words or readings (`祖父 お祖父さん`, `治る; 直る`): do not
-     split inside a campaign (split units get no dictionary meaning or
-     enrichment there); defer the note with
-     `AGENT: multi-word note, split outside the campaign (hand look)`. Spellings of
+     separate words or readings (`祖父 お祖父さん`, `治る; 直る`, `表 ひょう/おもて`):
+     split it yourself with `plans split-vocab PLAN --template ITEM`, check
+     the units (fix the request when the draft dropped a reading), then
+     `plans split-vocab PLAN --request FILE`; each unit gets its own
+     dictionary lookup and draft in the campaign. The decision is the
+     agent's; never defer a multi-word note for a hand look (user,
+     2026-12-18). Spellings of
      one word (`お勧め お奨め おすすめ オススメ`) are merged by the dictionary
      stage (`VOCAB_SPELLINGS_MERGED`: the first is the word, the others its
      spellings): check the merge, then settle the note. A collocation

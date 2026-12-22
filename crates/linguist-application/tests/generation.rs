@@ -1046,6 +1046,46 @@ fn examples_are_in_the_target_language() {
         .unwrap_err(),
         "GENERATION_EXAMPLE_LANGUAGE"
     );
+    // 2435 (視聴): a placeholder word of letters and digits, sentence or translation.
+    assert_eq!(
+        validate_output(
+            &doc,
+            &request,
+            &output("x123tstsent Sentence 1 ご飯"),
+            10000,
+            10000
+        )
+        .unwrap_err(),
+        "GENERATION_EXAMPLE_LANGUAGE"
+    );
+    let translated = |translation: &str| {
+        serde_json::to_vec(
+            &json!({"kind":"vocabulary","body":{"usage":"","nuance":[],"collocations":[],
+            "examples":[{"sentence":"ご飯を食べます。","translation":translation}]}}),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        validate_output(
+            &doc,
+            &request,
+            &translated("x123tsttrans Translation 1"),
+            10000,
+            10000
+        )
+        .unwrap_err(),
+        "GENERATION_EXAMPLE_LANGUAGE"
+    );
+    assert!(
+        validate_output(
+            &doc,
+            &request,
+            &output("MP3プレーヤーとiPhone15を買った。"),
+            10000,
+            10000
+        )
+        .is_ok()
+    );
     let title = output("Harry Potterの新しい本を、朝から夜までずっと読んでいました。");
     assert!(validate_output(&doc, &request, &title, 10000, 10000).is_ok());
     // 決して drew 絶대로 for 絶対に: hangul on a Japanese card is refused.
