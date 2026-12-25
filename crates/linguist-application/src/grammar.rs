@@ -252,6 +252,21 @@ pub(crate) fn publish_split(
                 .map(|m| m.digest.clone())
                 .collect();
             document.media.retain(|m| m.role != MediaRole::KanjiStroke);
+            // The original's drafts were of the whole note: a unit drafts
+            // its own word with a fresh budget. Inherited, they spent it, and
+            // every unit was deferred with no examples, losing the split
+            // (WP-24 3414-3416: 反面/半面, 祖父/お祖父さん).
+            let drafts: Vec<uuid::Uuid> = document
+                .sources
+                .iter()
+                .filter(|s| s.kind == "generated_supplement_v2")
+                .map(|s| s.id)
+                .collect();
+            document.sources.retain(|s| !drafts.contains(&s.id));
+            document.archives.retain(|a| !drafts.contains(&a.source_id));
+            document
+                .evidence
+                .retain(|e| e.source_id.is_none_or(|id| !drafts.contains(&id)));
             document.evidence.retain(|e| match &e.target {
                 Some(EvidenceTarget::DictionarySense { .. })
                 | Some(EvidenceTarget::Example { .. }) => false,

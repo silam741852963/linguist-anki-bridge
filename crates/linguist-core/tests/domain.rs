@@ -1237,6 +1237,25 @@ fn a_bracketed_frame_is_a_collocation_not_the_word() {
         validation::vocabulary_units("体重(が増える/を減らす)"),
         ["体重(が増える/を減らす)"]
     );
+    // A backslash (or yen sign, the same key on a Japanese keyboard) also
+    // separates readings: 細々 ほそぼそ\こまごま (WP-24 2933).
+    assert_eq!(
+        validation::vocabulary_units("ほそぼそ\\こまごま"),
+        ["ほそぼそ", "こまごま"]
+    );
+    assert_eq!(
+        validation::vocabulary_units("ほそぼそ＼こまごま"),
+        ["ほそぼそ", "こまごま"]
+    );
+    assert_eq!(
+        validation::vocabulary_units("ほそぼそ¥こまごま"),
+        ["ほそぼそ", "こまごま"]
+    );
+    // A semicolon separates words too: 治る; 直る (WP-24 3408); a trailing
+    // one (そぼ;) leaves one unit.
+    assert_eq!(validation::vocabulary_units("治る;  直る"), ["治る", "直る"]);
+    assert_eq!(validation::vocabulary_units("治る；直る"), ["治る", "直る"]);
+    assert_eq!(validation::vocabulary_units("そぼ;"), ["そぼ"]);
 }
 
 fn grammar(pattern: &str) -> Grammar {

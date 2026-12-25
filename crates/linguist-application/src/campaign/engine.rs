@@ -980,9 +980,11 @@ impl Context<'_> {
         // no card to keep (WP-24 2578 兆, 2537 治る: every draft came back
         // with placeholder examples and the note reached ready with none):
         // it is left unchanged in Anki.
-        let bare: std::collections::BTreeSet<String> = if spent.is_empty() {
-            Default::default()
-        } else {
+        // A note whose drafts all "passed" with empty or placeholder examples
+        // (2953 兆, requeued from 2578 and drafted the same) never runs out of
+        // drafts, so it is caught here too, and left out of the requeue the
+        // session start runs (`--except "hand look"`).
+        let bare: std::collections::BTreeSet<String> = {
             self.plan_show(&data, false)?["documents"]
                 .as_array()
                 .into_iter()
@@ -996,6 +998,22 @@ impl Context<'_> {
                 .filter_map(|d| self.note_of(&data, d["id"].as_str().unwrap_or_default()))
                 .collect()
         };
+        // Only a note that was drafted: one still waiting for the agent (a
+        // split, a sense) has no examples because nothing was drafted yet
+        // (3048-3050: 反面/半面, 祖父, 母 were deferred out of the requeue).
+        for note in &bare {
+            if !spent.contains(note)
+                && !data.deferred.contains_key(note)
+                && !data.needs.contains_key(note)
+                && !(data.split_candidates.contains(note) && !data.settled.contains(note))
+            {
+                data.deferred.insert(
+                    note.clone(),
+                    "AGENT: every draft came back without an example sentence (hand look)".into(),
+                );
+                data.needs.remove(note);
+            }
+        }
         for note in spent {
             if data.deferred.contains_key(&note) {
                 continue;
@@ -1049,6 +1067,14 @@ impl Context<'_> {
                 .and_then(|d| self.note_of(&data, d))
                 .is_none_or(|n| !data.deferred.contains_key(&n))
         });
+        // Every note deferred: nothing to approve, and the batch is finished
+        // so `campaign requeue` sends the notes round again (WP-24: 28 such
+        // batches sat in `ready`, 3013 (Nを) ふる among them, and the fixed
+        // notes never came back).
+        if !data.notes.is_empty() && data.notes.iter().all(|n| data.deferred.contains_key(n)) {
+            data.needs.clear();
+            return self.moved(record, "done", &data, "every note deferred; finished");
+        }
         // Readiness is judged on the final plan, never on an earlier pass.
         if data.needs.is_empty() && !open_active {
             self.moved(record, "ready", &data, "ready for approval")
@@ -2187,7 +2213,7 @@ impl Context<'_> {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let mut warnings = BTreeSet::new();
+        let mut warnings_of: BTreeMap<Uuid, BTreeSet<String>> = BTreeMap::new();
         let mut items = Vec::new();
         let mut approved_docs = Vec::new();
         let mut groups = BTreeSet::new();
@@ -2225,14 +2251,14 @@ impl Context<'_> {
                 }
                 continue;
             }
+            let id = Uuid::parse_str(document).map_err(|_| "CAMPAIGN_PLAN_INVALID")?;
             for issue in item["issues"].as_array().into_iter().flatten() {
                 if issue["severity"] == "warning"
                     && let Some(code) = issue["code"].as_str()
                 {
-                    warnings.insert(code.to_owned());
+                    warnings_of.entry(id).or_default().insert(code.to_owned());
                 }
             }
-            let id = Uuid::parse_str(document).map_err(|_| "CAMPAIGN_PLAN_INVALID")?;
             approved_docs.push(id);
             match in_group.get(document) {
                 Some(group) => {
@@ -2260,6 +2286,15 @@ impl Context<'_> {
                 .get(&d.to_string())
                 .is_none_or(|g| groups.contains(g))
         });
+        // Only the warnings of what is approved: a unit of a deferred note's
+        // group is left out, and accepting its warning is refused
+        // (WP-24 3475: UNKNOWN_WARNING_ACCEPTANCE).
+        let warnings: BTreeSet<String> = approved_docs
+            .iter()
+            .filter_map(|d| warnings_of.get(d))
+            .flatten()
+            .cloned()
+            .collect();
         if approved_docs.is_empty() {
             // Every note deferred: nothing to write, and the batch is finished
             // so `campaign requeue` can send its notes round again (WP-24: a

@@ -188,6 +188,8 @@ struct World {
     /// the engine left out a group with an unapproved unit).
     approve_drop: Option<String>,
     approved_items: Vec<String>,
+    /// Split units whose validation carries a warning of their own.
+    split_warning: BTreeSet<String>,
 }
 
 const GROUP: &str = "00000000-0000-4000-a000-000000000001";
@@ -496,11 +498,28 @@ impl FakeCli {
                 ok(
                     json!({"evidence": {"items": p.notes.iter().map(|n| json!({"document_id": doc(n), "issues": [{"severity": "warning", "code": "SCHEMA_CHANGE"}]}))
                         .chain(w.split.iter().flat_map(|(_, units)| units.iter().map(|u| json!({"document_id": u,
-                            "issues": if w.split_review.contains(u) { json!([{"severity": "review", "code": "GENERATED_FACT_REVIEW"}]) } else { json!([]) }}))))
+                            "issues": if w.split_review.contains(u) { json!([{"severity": "review", "code": "GENERATED_FACT_REVIEW"}]) } else if w.split_warning.contains(u) { json!([{"severity": "warning", "code": "UNIT_WARNING"}]) } else { json!([]) }}))))
                         .collect::<Vec<_>>()}}),
                 )
             }
             ["plans", "approve", ..] => {
+                // The real approval refuses a warning of no approved item.
+                let approved: Vec<&String> = args
+                    .windows(2)
+                    .filter(|p| p[0] == "--item-id")
+                    .map(|p| &p[1])
+                    .collect();
+                let unit_approved = w
+                    .split_warning
+                    .iter()
+                    .any(|u| approved.contains(&u));
+                if args.iter().any(|a| a == "UNIT_WARNING") && !unit_approved {
+                    return Output {
+                        code: 2,
+                        json: Value::Null,
+                        stderr: json!({"error": "UNKNOWN_WARNING_ACCEPTANCE"}).to_string(),
+                    };
+                }
                 let drop = w.approve_drop.clone();
                 w.approved_items = args
                     .windows(2)
@@ -1436,6 +1455,67 @@ fn a_note_that_ran_out_of_drafts_without_an_example_is_deferred() {
     let data = BatchData::from_value(&record.data).unwrap();
     assert!(data.deferred.contains_key("101"), "{:?}", data.deferred);
     assert!(!data.settled.iter().any(|n| n == "101"), "{:?}", data.settled);
+}
+
+#[test]
+fn a_note_drafted_without_an_example_is_deferred_and_not_requeued() {
+    // WP-24 2953 兆: every draft "passed" with empty or placeholder
+    // examples (nothing failed, so the note never ran out of drafts) and the
+    // note reached ready with none. The requeued copy came back the same, so
+    // the deferral is not one the driver requeues.
+    let root = std::env::temp_dir().join(format!("lab-campaign-bare2-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().bare.insert("101".into());
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..3 {
+        ctx.tick(600).unwrap();
+    }
+    assert_eq!(phases(&root, id), ["ready"]);
+    let record = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, 1)
+        .unwrap();
+    let data = BatchData::from_value(&record.data).unwrap();
+    let reason = data.deferred.get("101").expect("bare note deferred");
+    // `campaign-session.sh` requeues with `--except "hand look"`.
+    assert!(reason.contains("hand look"), "{reason}");
+    assert!(!data.deferred.contains_key("102"), "{:?}", data.deferred);
+}
+
+#[test]
+fn a_note_waiting_for_the_agent_is_not_deferred_for_its_missing_examples() {
+    // WP-24 3048-3050, 3210: notes waiting for a split (反面/半面, 祖父, 母)
+    // or a sense decision (細々) had no examples yet, because nothing had been
+    // drafted, and were deferred for a hand look, out of the requeue.
+    let root = std::env::temp_dir().join(format!("lab-campaign-bare3-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().bare.insert("101".into());
+    cli.world.lock().unwrap().hard.insert("101".into());
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..3 {
+        ctx.tick(600).unwrap();
+    }
+    let record = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, 1)
+        .unwrap();
+    let data = BatchData::from_value(&record.data).unwrap();
+    assert!(!data.deferred.contains_key("101"), "{:?}", data.deferred);
+    assert!(data.needs.contains_key("101"), "{:?}", data.needs);
 }
 
 #[test]
@@ -2612,7 +2692,7 @@ fn notes_of_a_batch_skipped_because_none_prepared_are_requeued() {
 /// WP-24: a batch whose every note the agent deferred is finished by its
 /// approval (nothing to write), so requeue can send the notes round again.
 #[test]
-fn approving_a_batch_whose_every_note_is_deferred_finishes_it() {
+fn a_batch_whose_every_note_is_deferred_finishes_by_itself() {
     let root = std::env::temp_dir().join(format!("lab-campaign-alldeferred-{}", Uuid::new_v4()));
     let id = create(&root, spec(false), world_notes()[..2].to_vec());
     let cli = FakeCli {
@@ -2642,16 +2722,19 @@ fn approving_a_batch_whose_every_note_is_deferred_finishes_it() {
         ctx.item(batch.batch, &note, ItemAction::Defer("AGENT: test".into()))
             .unwrap();
     }
-    for _ in 0..10 {
-        if ready(&root).is_some() {
-            break;
-        }
+    // The batch finishes by itself: no approval is needed (WP-24: 28 such
+    // batches sat in `ready`, 3013 (Nを) ふる among them, and `campaign
+    // requeue`, which takes only finished batches, never sent the fixed
+    // notes round again).
+    for _ in 0..3 {
         context(&root, id, &cli, &anki, &clock).tick(600).unwrap();
     }
-    let out = context(&root, id, &cli, &anki, &clock)
-        .approve(batch.batch, "claude-agent")
-        .unwrap();
-    assert_eq!(out["phase"], "done", "{out}");
+    let phase = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, batch.batch)
+        .unwrap()
+        .phase;
+    assert_eq!(phase, "done");
     let mut store = linguist_store::Store::open_existing(&root).unwrap();
     let requeued = campaign::engine::requeue(&mut store, id, &["AGENT:".to_owned()], 9).unwrap();
     assert_eq!(requeued["requeued"][0]["from"], batch.batch, "{requeued}");
@@ -2957,6 +3040,37 @@ fn a_split_group_with_an_unapproved_unit_is_left_out_not_paused() {
         );
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+/// WP-24 3475: a deferred note's split unit carried a warning; its group was
+/// left out, but its warning was still accepted and the approval refused
+/// (UNKNOWN_WARNING_ACCEPTANCE).
+#[test]
+fn a_left_out_units_warning_is_not_accepted() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-unitwarn-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    let unit = "00000000-0000-4000-b000-000000000001".to_owned();
+    {
+        let mut w = cli.world.lock().unwrap();
+        w.split = Some(("101".into(), vec![unit.clone()]));
+        w.split_warning.insert(unit.clone());
+    }
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    ctx.tick(600).unwrap();
+    assert_eq!(phases(&root, id), ["ready"]);
+    ctx.item(1, "101", ItemAction::Defer("AGENT: x".into()))
+        .unwrap();
+    ctx.tick(600).unwrap();
+    assert_eq!(phases(&root, id), ["ready"]);
+    ctx.approve(1, "claude-agent").unwrap();
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// 278: a usage redrafted by hand while the batch was ready wrote a revision

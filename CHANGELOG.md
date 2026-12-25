@@ -4,6 +4,16 @@
 
 Faster campaigns.
 
+- Campaign: a screenshot showing one numbered sense that covers several candidates (an older Jisho page, before the sense was split) chooses the first of them (むく "1. to peel; …; to bare (e.g. fangs)" took "to bare (teeth)", WP-24 3308).
+- Campaign: a note's pronunciation file names its spelling (`pronunciation_ja_剥く.mp3`): the sense comes from that entry, and the kana rules stand aside (むく took 剥く's "to bare (teeth)" over "to peel", かする took 課する over 掠る, WP-24 3203-3204).
+- Campaign: a batch whose every note is deferred finishes by itself instead of waiting in `ready` for an approval, so `campaign requeue` sends the notes round again (WP-24: 28 such batches, 3013 (Nを) ふる among them).
+- Campaign: the kana rules promote only a candidate in the note's own script, so a common katakana loanword the reading folds to (フル "full") no longer keeps the valency hint from choosing ((Nを) ふる took 降る over 振る, WP-24 3013).
+- Campaign: a kana-only Jisho entry read first in katakana (ジンジン, じんじん) counts as the note's own script, so a hiragana note keeps it (じんじん took 陣々 "each encampment" over "tingling", WP-24 2995).
+- Campaign: a vocabulary note whose drafts all came back without an example sentence is deferred for a hand look even when no draft failed, instead of reaching ready with none and being requeued after every session start (WP-24 2953 兆, from 2578); a note still waiting for the agent (a split, a sense) is not, since nothing was drafted yet.
+- Campaign: approval accepts only the warnings of what it approves; a deferred note's split unit no longer brings its warning along (WP-24 3475: UNKNOWN_WARNING_ACCEPTANCE).
+- Campaign: split units no longer inherit the original note's drafts, which had spent their draft budget, so each unit is drafted for its own word (WP-24 3414-3416: 反面/半面, 祖父/お祖父さん were deferred with no examples and the split lost).
+- Campaign: a semicolon between words or readings separates them like a slash, so 治る; 直る is split (WP-24 3408).
+- Campaign: a backslash or yen sign between readings separates them like a slash (細々 ほそぼそ\こまごま), so the note is split instead of failing every sense match (WP-24 2933).
 - Campaign: an apply item refused for a stale checkpoint (`CHECKPOINT_REUSE_REJECTED`) is retried in a follow-up job like a missing checkpoint; a batch whose only item failed this way paused the campaign (WP-24 2862).
 - Campaign: a rare word Jisho writes in kana no longer passes a common word written in kanji (WP-24 2867: かさ took 毬 "cone (e.g. pine)" over 傘 "umbrella"); a usage hint after a kana word (こしょう( を振る)) leaves it a kana word, so the kana rules choose 胡椒 "pepper" over 故障 "fault" (WP-24 2850).
 - Dictionary: a definition a Cambridge page repeats is kept once; two senses under one key were ambiguous, the review offered neither, and pronoun took the British "Someone's pronouns are the way they choose to be referred to" over "a word that is used instead of a noun" (WP-24 2848).

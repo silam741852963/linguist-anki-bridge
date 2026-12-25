@@ -2097,6 +2097,63 @@ fn a_kana_sibling_leaves_out_the_spelling_task() {
     );
 }
 
+/// WP-24 (3414-3416: 反面/半面, 祖父/お祖父さん): a note drafted before its
+/// split had spent its drafts; every unit inherited them, was never drafted,
+/// and was deferred with no examples, losing the split.
+#[test]
+fn split_units_start_with_no_drafts_spent() {
+    use linguist_application::vocab_split;
+    let (capture, mut settings) = setup(
+        "japanese_vocab",
+        &[("Word", "反面/半面"), ("Pronunciation", "はんめん")],
+        &[("expression", "Word"), ("pronunciation", "Pronunciation")],
+    );
+    let root = std::env::temp_dir().join(format!("lab-split-drafts-{}", uuid::Uuid::new_v4()));
+    settings
+        .values
+        .insert("storage.state_dir".into(), json!(root));
+    let prepared = publish_capture_draft(
+        &capture,
+        &settings,
+        "japanese_vocab",
+        &BTreeMap::from([("HOME".into(), "/tmp/lab-split-drafts".into())]),
+    )
+    .unwrap();
+    let mut store = linguist_store::Store::open(&root).unwrap();
+    let mut plan = store.revision(prepared.plan_id, 1).unwrap();
+    let mut drafted = plan.documents[0].sources[0].clone();
+    drafted.id = uuid::Uuid::new_v4();
+    drafted.kind = "generated_supplement_v2".into();
+    drafted.location = "generated:codex".into();
+    drafted.cards.clear();
+    for _ in 0..3 {
+        let mut d = drafted.clone();
+        d.id = uuid::Uuid::new_v4();
+        plan.documents[0].sources.push(d);
+    }
+    // The drafted plan is the stored head the split builds on.
+    plan.parent_digest = Some(store.revision(prepared.plan_id, 1).unwrap().approval_digest().unwrap());
+    plan.revision = 2;
+    store.publish_revision(&plan).unwrap();
+    let mut request = vocab_split::template(&plan, plan.documents[0].id).unwrap();
+    request.actor = "reviewer".into();
+    request.units[0].pronunciation = "はんめん".into();
+    request.units[1].pronunciation = "はんめん".into();
+    request.base_digest = plan.approval_digest().unwrap();
+    request.input_digest = plan.documents[0].semantic_digest().unwrap();
+    let raw = linguist_core::canonical::bytes(&request).unwrap();
+    let revision = vocab_split::split(&mut store, &plan, &request, &raw).unwrap();
+    for document in &revision.documents {
+        assert!(
+            !document
+                .sources
+                .iter()
+                .any(|s| s.kind == "generated_supplement_v2"),
+            "a unit starts with no drafts spent"
+        );
+    }
+}
+
 /// WP-20 (味をつける, 迷惑がかかる): a unit whose word already has a note in
 /// the target deck merges into that note instead of becoming a duplicate, and
 /// the anchor moves to a unit that has no note yet.

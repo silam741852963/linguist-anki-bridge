@@ -416,6 +416,20 @@ fn screenshot_sense<'a>(
             (shared, own.len().max(1), *template)
         })
         .collect();
+    // A page that shows one numbered sense ("1." and no "2.") whose text
+    // covers several candidates shows what Jisho now splits: the first of
+    // them is the sense on the page (WP-24 3308: むく's "1. to peel; to skin;
+    // …; to bare (e.g. fangs); to open wide (e.g. eyes)" gave "to bare
+    // (teeth)", one word better covered).
+    if numbered("1", '①') && !numbered("2", '②') {
+        let named: Vec<&(usize, usize, &'a Value)> = scored
+            .iter()
+            .filter(|(shared, total, _)| *shared >= 2 || (*shared > 0 && shared == total))
+            .collect();
+        if named.len() >= 2 {
+            return Some(named[0].2);
+        }
+    }
     // The first sense, shown and matched by no other sense in more words,
     // stays: a short later sense ("circle", one word) is not better covered
     // than "yen (currency of Japan)" when the screenshot lists both (円).
@@ -1128,6 +1142,33 @@ fn decide(
                 {
                     return Ok(choice(kept));
                 }
+                // The note's pronunciation file names its spelling
+                // (pronunciation_ja_剥く.mp3): a kana note is that entry, not
+                // the one listed first (向く), and none of the kana rules
+                // below apply, since the word is written in kanji (WP-24
+                // 3203: むく took 剥く's "to bare (teeth)", the only sense
+                // "usually written using kana alone"; 3204 かする took 課する
+                // over 掠る).
+                let kanji = |c: char| matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}');
+                let spelled_by_audio: Vec<String> = document
+                    .media
+                    .iter()
+                    .filter_map(|m| m.original_filename.as_deref())
+                    .filter_map(|name| name.strip_prefix("pronunciation_ja_"))
+                    .filter_map(|name| name.rsplit_once('.').map(|(stem, _)| stem.to_owned()))
+                    .filter(|stem| stem.chars().any(kanji))
+                    .collect();
+                let audio_entry = |t: &Value| {
+                    let key = t["choice"]["value"]["key"].as_str().unwrap_or_default();
+                    vocab.dictionary.iter().any(|entry| {
+                        entry.senses.iter().any(|sense| sense.key == key)
+                            && entry.forms.iter().any(|f| spelled_by_audio.contains(f))
+                    })
+                };
+                let named_by_audio = matching.iter().any(|t| audio_entry(t));
+                if named_by_audio {
+                    matching.retain(|t| audio_entry(t));
+                }
                 // A one-kanji word read as a counter: 杯 read はい took
                 // "sake cup", a sense Jisho also lists under さかずき, so its
                 // examples read さかずき. Its first sense gives way to the
@@ -1194,7 +1235,7 @@ fn decide(
                 // letters and reads the same (WP-24, 2725: ランプ took ＬＡＭＰ,
                 // "solution stack of free, open source software", over the
                 // entry written ランプ, "lamp; light").
-                if !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
                     && spelled_in_letters(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching
                         .iter()
@@ -1203,14 +1244,33 @@ fn decide(
                     let main = matching.remove(at);
                     matching.insert(0, main);
                 }
+                // A candidate in the note's own script (see the script rule
+                // below); the kana rules promote only those, or a common
+                // katakana loanword the reading folds to (フル "full") took
+                // (Nを) ふる's place first and the valency rule never ran
+                // (WP-24 3013).
+                let own = |r: &str| {
+                    let r = spoken(r);
+                    r == spoken(raw) || r == spoken(expression)
+                };
+                let script = |t: &Value| {
+                    t["reading"].as_str().is_some_and(own)
+                        || t["choice"]["value"]["key"].as_str().is_some_and(|key| {
+                            vocab.dictionary.iter().any(|entry| {
+                                entry.senses.iter().any(|sense| sense.key == key)
+                                    && entry.readings.iter().any(|r| own(r))
+                            })
+                        })
+                };
                 // A rare word Jisho writes in kana does not pass a common one
                 // written in kanji: かさ took 毬 "cone (e.g. pine)" over 傘
                 // "umbrella" (WP-24 2867).
                 let first_common = common(vocab, key(matching[0]).as_deref());
-                if !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
                     && !kana_written(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching.iter().position(|t| {
                         kana_written(vocab, key(t).as_deref())
+                            && script(t)
                             && (!first_common || common(vocab, key(t).as_deref()))
                     })
                 {
@@ -1241,10 +1301,12 @@ fn decide(
                 // Among kana-written words, a rare one Jisho lists first gives
                 // way to the common word (WP-24, 2748: アマ took 阿媽 "amah",
                 // the learner's screenshot said "amateur", Jisho's common アマ).
-                if !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
                     && !common(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching.iter().position(|t| {
-                        common(vocab, key(t).as_deref()) && kana_written(vocab, key(t).as_deref())
+                        common(vocab, key(t).as_deref())
+                            && kana_written(vocab, key(t).as_deref())
+                            && script(t)
                     })
                 {
                     let main = matching.remove(at);
@@ -1275,13 +1337,11 @@ fn decide(
                 // a kana word is written in one script: ほっと is "with a
                 // feeling of relief", not ホット "hot" (WP-24 2166, which
                 // took the loanword because it came first). A candidate in
-                // the note's own script wins over one in the other.
-                let script = |t: &Value| {
-                    t["reading"].as_str().is_some_and(|r| {
-                        let r = spoken(r);
-                        r == spoken(raw) || r == spoken(expression)
-                    })
-                };
+                // the note's own script wins over one in the other. An entry
+                // that lists the reading in both scripts is in the note's
+                // script too: じんじん "tingling" is Jisho's ジンジン, じんじん,
+                // and the rule handed the word to 陣々 "each encampment"
+                // (WP-24 2995).
                 if !word.is_empty() && word.chars().all(kana)
                     && !script(matching[0])
                     && let Some(at) = matching.iter().position(|t| script(t))

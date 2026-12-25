@@ -1089,6 +1089,24 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
     assert_eq!(chosen(&plan), first);
     plan.documents[0].regions[0].text = "2. circle orig. meaning".into();
     assert_eq!(chosen(&plan), second);
+    // WP-24 (3308, むく): an older page lists as one sense, "1.", what Jisho
+    // now splits in two ("to peel; to skin; …" and "to bare (teeth, fangs);
+    // to open wide (eyes)"). The page shows the first of them; the second,
+    // one word better covered, took it.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.dictionary[0].senses[0].definitions = ["to peel", "to skin", "to pare", "to hull", "to strip"]
+            .map(String::from)
+            .to_vec();
+        vocab.dictionary[0].senses[1].definitions =
+            vec!["to bare (teeth, fangs)".into(), "to open wide (eyes)".into()];
+        plan.documents[0].regions[0].text =
+            "1. to peel; to skin; to pare; to hull; to bare (e.g. fangs); to open wide (e.g. eyes)".into();
+        assert_eq!(chosen(&plan), first, "the one sense the page shows");
+    }
     // WP-24 (444, 蕎麦): a Wikipedia definition ("Soba") is an article title;
     // a screenshot that names its word does not choose it.
     {
@@ -1330,6 +1348,15 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
         };
         vocab.expression = "たべる".into();
         vocab.reading = "たべる".into();
+        // Two entries, as Jisho has them: ホット is read only in katakana.
+        let mut relief = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec![];
+        vocab.dictionary[0].readings = vec!["タベル".into()];
+        relief.senses.retain(|s| s.key == second);
+        relief.forms = vec![];
+        relief.readings = vec!["たべる".into()];
+        vocab.dictionary.push(relief);
         let scripts = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
         {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
          "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
@@ -1351,6 +1378,80 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
             json!(first),
             "katakana stays katakana"
         );
+    }
+    // WP-24 (2995, じんじん): a kana-only entry Jisho reads first in
+    // katakana (ジンジン, じんじん "tingling") is in the note's script too;
+    // the script rule handed the word back to 陣々 "each encampment".
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let mut tingle = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["陣々".into()];
+        vocab.dictionary[0].readings = vec!["たべる".into()];
+        tingle.senses.retain(|s| s.key == second);
+        tingle.forms = vec![];
+        tingle.readings = vec!["タベル".into(), "たべる".into()];
+        vocab.dictionary.push(tingle);
+        let both = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["each encampment"], "choice": sense(&first)},
+            {"reading": "タベル", "definitions": ["tingling"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, both), json!(second), "the kana-only word");
+    }
+    // WP-24 (3203 むく, 3204 かする): the note's pronunciation file names
+    // its spelling (pronunciation_ja_剥く.mp3): the word is that entry, not
+    // 向く listed first, and not 剥く's later sense "to bare (teeth)" the kana
+    // rule took because only it is "Usually written using kana alone".
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        vocab.dictionary[0]
+            .metadata
+            .insert("is_common".into(), vec!["true".into()]);
+        let mut peel = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["向べる".into()];
+        peel.forms = vec!["剥べる".into()];
+        peel.senses.retain(|s| s.key == second);
+        let mut bare = peel.senses[0].clone();
+        bare.key = "lab-jcs-v1:jisho-sense:bare".into();
+        bare.labels = vec!["Usually written using kana alone".into()];
+        peel.senses.push(bare);
+        vocab.dictionary.push(peel);
+        let candidates = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["to turn toward"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["to peel"], "choice": sense(&second)},
+            {"reading": "たべる", "definitions": ["to bare"], "choice": sense("lab-jcs-v1:jisho-sense:bare")}]}}]});
+        assert_eq!(
+            pick(&plan, candidates.clone()),
+            json!("lab-jcs-v1:jisho-sense:bare"),
+            "without the file, the kana rule"
+        );
+        plan.documents[0].media.push(linguist_core::records::MediaAsset {
+            digest: format!("{:064x}", 7),
+            filename: "pronunciation_ja_剥べる.mp3".into(),
+            original_filename: Some("pronunciation_ja_剥べる.mp3".into()),
+            size_bytes: 1,
+            mime: "audio/mpeg".into(),
+            owner: linguist_core::records::MediaOwner::Source,
+            role: linguist_core::records::MediaRole::Audio,
+            source_id: None,
+            attribution: String::new(),
+            license: None,
+        });
+        assert_eq!(pick(&plan, candidates), json!(second), "the file's spelling");
     }
     // WP-24 (2725, ランプ): a kana word takes the entry written as the note,
     // not an acronym spelled in Latin letters that Jisho lists first
@@ -1491,6 +1592,32 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
         };
         vocab.expression = "たべる".into();
         assert_eq!(pick(&plan, verbs), json!(first), "no hint: dictionary order");
+        // WP-24 3013: a common katakana loanword the reading folds to (フル
+        // "full") is no kana-written form of a hiragana note: the kana rule
+        // put it first, the valency rule saw no verb, and the script rule
+        // handed the word back to 降る.
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "(Nを) たべる".into();
+        vocab.dictionary[0]
+            .metadata
+            .insert("is_common".into(), vec!["true".into()]);
+        vocab.dictionary[0].forms = vec!["食".into()];
+        let mut full = vocab.dictionary[0].clone();
+        full.forms = vec![];
+        full.readings = vec!["タベル".into()];
+        full.senses.truncate(1);
+        full.senses[0].key = "lab-jcs-v1:jisho-sense:full".into();
+        full.senses[0].labels = vec!["Na-adjective (keiyodoshi)".into()];
+        vocab.dictionary.push(full);
+        let loan = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "たべる", "definitions": ["to fall"], "choice": sense(&first)},
+            {"reading": "たべる", "definitions": ["to wave"], "choice": sense(&second)},
+            {"reading": "タベル", "definitions": ["full"], "choice": sense("lab-jcs-v1:jisho-sense:full")}]}}]});
+        assert_eq!(pick(&plan, loan), json!(second), "a loanword is not the kana word");
     }
     // WP-24 (2279, セットする): a note written as a する verb takes the
     // entry's first "Suru verb" sense, not the noun sense listed first.
