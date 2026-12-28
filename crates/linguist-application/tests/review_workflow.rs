@@ -1404,6 +1404,38 @@ fn the_sense_a_screenshot_names_is_chosen_among_equal_readings() {
             {"reading": "タベル", "definitions": ["tingling"], "choice": sense(&second)}]}}]});
         assert_eq!(pick(&plan, both), json!(second), "the kana-only word");
     }
+    // WP-24 (3672, かんかん): a kana note whose reading both a kanji word
+    // (漢奸 "Chinese traitor", listed first) and a kana-only word (カンカン
+    // "furious; clanging") share is the kana-only word.
+    {
+        let mut plan = plan.clone();
+        let LearningContent::Vocabulary(vocab) = &mut plan.documents[0].content else {
+            panic!()
+        };
+        vocab.expression = "たべる".into();
+        vocab.reading = "たべる".into();
+        let mut kana = vocab.dictionary[0].clone();
+        vocab.dictionary[0].senses.retain(|s| s.key == first);
+        vocab.dictionary[0].forms = vec!["漢奸".into()];
+        vocab.dictionary[0].readings = vec!["たべる".into()];
+        kana.senses.retain(|s| s.key == second);
+        kana.forms = vec![];
+        kana.readings = vec!["タベル".into(), "たべる".into()];
+        // The common katakana loanword (カンカン "can-can") Jisho lists first.
+        let mut loan = kana.clone();
+        loan.senses[0].key = "lab-jcs-v1:jisho-sense:cancan".into();
+        loan.readings = vec!["タベル".into()];
+        loan.metadata.insert("is_common".into(), vec!["true".into()]);
+        vocab.dictionary.insert(0, loan);
+        vocab.dictionary.push(kana);
+        let both = json!({"schema_version": 2, "base_revision": 1, "base_digest": "x", "decisions": [
+        {"document_id": id, "issue_id": "DICTIONARY_SENSE_REVIEW:x", "input_digest": "d", "choice": null,
+         "options": {"issue": {"code": "DICTIONARY_SENSE_REVIEW"}, "templates": [
+            {"reading": "タベル", "definitions": ["can-can"], "choice": sense("lab-jcs-v1:jisho-sense:cancan")},
+            {"reading": "たべる", "definitions": ["Chinese traitor"], "choice": sense(&first)},
+            {"reading": "タベル", "definitions": ["furious"], "choice": sense(&second)}]}}]});
+        assert_eq!(pick(&plan, both), json!(second), "the kana-only word, not the kanji one");
+    }
     // WP-24 (3203 むく, 3204 かする): the note's pronunciation file names
     // its spelling (pronunciation_ja_剥く.mp3): the word is that entry, not
     // 向く listed first, and not 剥く's later sense "to bare (teeth)" the kana

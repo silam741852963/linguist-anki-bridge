@@ -1342,9 +1342,15 @@ fn decide(
                 // script too: じんじん "tingling" is Jisho's ジンジン, じんじん,
                 // and the rule handed the word to 陣々 "each encampment"
                 // (WP-24 2995).
+                // Among those, a kana-written word comes before a kanji word
+                // read the same: かんかん is カンカン "furious", not 漢奸
+                // "Chinese traitor" next after the can-can (WP-24 3672).
                 if !word.is_empty() && word.chars().all(kana)
                     && !script(matching[0])
-                    && let Some(at) = matching.iter().position(|t| script(t))
+                    && let Some(at) = matching
+                        .iter()
+                        .position(|t| script(t) && kana_written(vocab, key(t).as_deref()))
+                        .or_else(|| matching.iter().position(|t| script(t)))
                 {
                     let main = matching.remove(at);
                     matching.insert(0, main);

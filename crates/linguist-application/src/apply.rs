@@ -435,7 +435,10 @@ pub fn task_ordinal(model: &ManagedModel, task: Task) -> Option<u16> {
     model
         .templates
         .iter()
-        .find(|template| template.name == name)
+        // The drill model's one card is its Production task (WP-28).
+        .find(|template| {
+            template.name == name || (task == Task::Production && template.name == "Drill")
+        })
         .map(|template| template.ordinal)
 }
 

@@ -4,6 +4,9 @@
 
 Faster campaigns.
 
+- Campaign verification accepts a grammar-source note that was applied as a keigo drill (`Linguist Drill v1`); it paused the campaign with `model is Linguist Drill v1 (expected one of ["Linguist Grammar v4"])` (WP-24 batch 3745).
+- `campaign tune --agent-share-max` now accepts up to 1.0 (was 0.5), still only as the user's step; batches the agent writes whole, such as keigo drills, otherwise always paused the campaign.
+- Drill notes now apply: the drill model's one card template is named "Drill", and the card-template mapping looked only for "Production", so every keigo drill failed `APPLY_MIGRATION_MAP_INVALID` (WP-24 batch 3744).
 - Campaign: a screenshot showing one numbered sense that covers several candidates (an older Jisho page, before the sense was split) chooses the first of them (むく "1. to peel; …; to bare (e.g. fangs)" took "to bare (teeth)", WP-24 3308).
 - Campaign: a note's pronunciation file names its spelling (`pronunciation_ja_剥く.mp3`): the sense comes from that entry, and the kana rules stand aside (むく took 剥く's "to bare (teeth)" over "to peel", かする took 課する over 掠る, WP-24 3203-3204).
 - Campaign: a batch whose every note is deferred finishes by itself instead of waiting in `ready` for an approval, so `campaign requeue` sends the notes round again (WP-24: 28 such batches, 3013 (Nを) ふる among them).
@@ -11,6 +14,9 @@ Faster campaigns.
 - Campaign: a kana-only Jisho entry read first in katakana (ジンジン, じんじん) counts as the note's own script, so a hiragana note keeps it (じんじん took 陣々 "each encampment" over "tingling", WP-24 2995).
 - Campaign: a vocabulary note whose drafts all came back without an example sentence is deferred for a hand look even when no draft failed, instead of reaching ready with none and being requeued after every session start (WP-24 2953 兆, from 2578); a note still waiting for the agent (a split, a sense) is not, since nothing was drafted yet.
 - Campaign: approval accepts only the warnings of what it approves; a deferred note's split unit no longer brings its warning along (WP-24 3475: UNKNOWN_WARNING_ACCEPTANCE).
+- Campaign: a kana note whose first candidate is in the other script takes a kana-written word in its own script before a kanji word read the same (WP-24 3672: かんかん took 漢奸 "Chinese traitor" over カンカン "furious").
+- Campaign: a vertical bar between readings separates them like a slash, so 戦 いくさ｜せん is split (WP-24 3668).
+- Campaign: a collocation gloss whose "to" is a preposition ("to some extent") is no longer refused as a verb gloss on a noun phrase (WP-24 3647: 程度, ある程度 refused three drafts).
 - Campaign: split units no longer inherit the original note's drafts, which had spent their draft budget, so each unit is drafted for its own word (WP-24 3414-3416: 反面/半面, 祖父/お祖父さん were deferred with no examples and the split lost).
 - Campaign: a semicolon between words or readings separates them like a slash, so 治る; 直る is split (WP-24 3408).
 - Campaign: a backslash or yen sign between readings separates them like a slash (細々 ほそぼそ\こまごま), so the note is split instead of failing every sense match (WP-24 2933).

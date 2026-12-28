@@ -72,7 +72,11 @@ pub fn compare(before: &NoteFacts, after: Option<&NoteFacts>, targets: &[String]
         return vec![format!("{note}: note is gone")];
     };
     let mut problems = Vec::new();
-    if !targets.contains(&after.model) {
+    // A keigo drill page of a grammar source is applied as the drill model
+    // (WP-28); its grammar source's targets do not name it.
+    let drill = after.model == linguist_core::model::drill().name
+        && targets.iter().any(|t| t.starts_with("Linguist Grammar"));
+    if !targets.contains(&after.model) && !drill {
         problems.push(format!(
             "{note}: model is {} (expected one of {targets:?})",
             after.model

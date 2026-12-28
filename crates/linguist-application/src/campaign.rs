@@ -377,8 +377,8 @@ impl Tuning {
             limits.agent_runs_per_day = v;
         }
         if let Some(v) = self.agent_share_max {
-            if !(0.05..=0.5).contains(&v) {
-                return Err("CAMPAIGN_TUNING_INVALID: agent_share_max 0.05-0.5".into());
+            if !(0.05..=1.0).contains(&v) {
+                return Err("CAMPAIGN_TUNING_INVALID: agent_share_max 0.05-1.0".into());
             }
             limits.agent_share_max = v;
         }

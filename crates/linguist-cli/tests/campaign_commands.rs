@@ -293,7 +293,7 @@ fn user_only_steps_refuse_an_agent_and_local_controls_record_events() {
         "tune",
         &id,
         "--agent-share-max",
-        "0.9",
+        "1.5",
         "--by-user",
     ]));
     assert_eq!(code, 2, "{stderr}");
@@ -308,6 +308,26 @@ fn user_only_steps_refuse_an_agent_and_local_controls_record_events() {
     ]));
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(tuned["limits"]["agent_share_max"], 0.3);
+    // The user may lift it to the whole batch (WP-24 drill batches, 2026-12-27).
+    let (code, full, stderr) = run(cli(&home, &endpoint).args([
+        "campaign",
+        "tune",
+        &id,
+        "--agent-share-max",
+        "1.0",
+        "--by-user",
+    ]));
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(full["limits"]["agent_share_max"], 1.0);
+    let (code, _, stderr) = run(cli(&home, &endpoint).args([
+        "campaign",
+        "tune",
+        &id,
+        "--agent-share-max",
+        "0.3",
+        "--by-user",
+    ]));
+    assert_eq!(code, 0, "{stderr}");
     assert_eq!(
         tuned["limits"]["prepare_parallel"], 3,
         "earlier tuning kept"

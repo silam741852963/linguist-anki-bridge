@@ -295,6 +295,10 @@ fn a_collocation_gloss_must_translate_the_phrase() {
             .starts_with("GENERATION_COLLOCATION_GLOSS")
     );
     assert!(validate_output(&doc, &request, &noun("the amount one eats"), 10000, 10000).is_ok());
+    // 程度 (WP-24 3647): ある程度 "to some extent" is a preposition's "to",
+    // no verb.
+    assert!(validate_output(&doc, &request, &noun("to some extent"), 10000, 10000).is_ok());
+    assert!(validate_output(&doc, &request, &noun("to a degree"), 10000, 10000).is_ok());
     // リセット: 食べる人 is "a person who eats", never "to eat a person".
     let relative = |gloss: &str| {
         serde_json::to_vec(

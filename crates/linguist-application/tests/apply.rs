@@ -945,3 +945,14 @@ fn an_archive_copy_of_the_same_bytes_never_shadows_the_rendered_media() {
     assert_eq!(anki.media_mutations, 1);
     assert!(anki.media.contains_key(&rendered));
 }
+
+#[test]
+fn drill_model_production_task_maps_to_its_one_template() {
+    // WP-24 3744: every drill apply failed APPLY_MIGRATION_MAP_INVALID because
+    // the drill model's one template is named "Drill", not "Production".
+    let model = linguist_core::model::drill();
+    assert_eq!(
+        linguist_application::apply::task_ordinal(&model, linguist_core::document::Task::Production),
+        Some(0)
+    );
+}

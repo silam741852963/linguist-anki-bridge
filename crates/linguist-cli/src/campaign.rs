@@ -212,7 +212,7 @@ pub(crate) enum CampaignCommand {
         /// Agent runs per day (at most 288, one every 5 minutes).
         #[arg(long)]
         agent_runs_per_day: Option<u32>,
-        /// Largest share of a batch's notes the agent may decide (0.05-0.5,
+        /// Largest share of a batch's notes the agent may decide (0.05-1.0,
         /// a guardrail: the user's step, needs a terminal or --by-user).
         #[arg(long)]
         agent_share_max: Option<f64>,

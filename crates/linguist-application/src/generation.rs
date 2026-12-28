@@ -1458,7 +1458,7 @@ pub fn validate_output(
                 .strip_prefix(vocab.expression.trim())
                 .and_then(|rest| rest.strip_prefix("する"))
                 .is_some_and(|noun| !noun.is_empty())
-                && c.gloss.trim().to_lowercase().starts_with("to ")
+                && verb_gloss(&c.gloss)
         })
     {
         return Err(refused(c));
@@ -1488,7 +1488,7 @@ pub fn validate_output(
         && let Some(c) = v.collocations.iter().find(|c| {
             c.phrase.trim().chars().last().is_some_and(|last| {
                 matches!(last, '\u{30a1}'..='\u{30fa}' | '\u{30fc}' | '\u{4e00}'..='\u{9fff}')
-            }) && c.gloss.trim().to_lowercase().starts_with("to ")
+            }) && verb_gloss(&c.gloss)
         })
     {
         return Err(refused(c));
@@ -1500,6 +1500,23 @@ pub fn validate_output(
         return Err("GENERATION_INCOMPLETE_EXAMPLE".into());
     }
     Ok(output)
+}
+
+/// A gloss that reads as an English verb ("to make a mistake"). "to" before
+/// a determiner is a preposition: ある程度 "to some extent" names no verb
+/// (WP-24 3647: refused three drafts).
+fn verb_gloss(gloss: &str) -> bool {
+    let gloss = gloss.trim().to_lowercase();
+    let Some(rest) = gloss.strip_prefix("to ") else {
+        return false;
+    };
+    let next = rest.split_whitespace().next().unwrap_or_default();
+    !matches!(
+        next,
+        "some" | "a" | "an" | "the" | "what" | "this" | "that" | "such" | "any" | "no" | "each"
+            | "every" | "all" | "my" | "your" | "his" | "her" | "its" | "our" | "their" | "one's"
+            | "someone's"
+    )
 }
 
 /// Refusals that concern only a draft's examples.

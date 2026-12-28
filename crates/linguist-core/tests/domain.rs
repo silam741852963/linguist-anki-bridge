@@ -1256,6 +1256,9 @@ fn a_bracketed_frame_is_a_collocation_not_the_word() {
     assert_eq!(validation::vocabulary_units("治る;  直る"), ["治る", "直る"]);
     assert_eq!(validation::vocabulary_units("治る；直る"), ["治る", "直る"]);
     assert_eq!(validation::vocabulary_units("そぼ;"), ["そぼ"]);
+    // A vertical bar too: 戦 いくさ｜せん (WP-24 3668).
+    assert_eq!(validation::vocabulary_units("いくさ｜せん"), ["いくさ", "せん"]);
+    assert_eq!(validation::vocabulary_units("いくさ|せん"), ["いくさ", "せん"]);
 }
 
 fn grammar(pattern: &str) -> Grammar {

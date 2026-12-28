@@ -1289,6 +1289,25 @@ fn verification_pauses_on_a_lost_review_and_accepts_new_ones() {
 }
 
 #[test]
+fn a_grammar_source_note_converted_to_a_drill_verifies() {
+    // WP-24 3745: keigo drill pages come from the grammar source and are
+    // applied as Linguist Drill v1; verification paused on the model.
+    use campaign::verify::{NoteFacts, compare};
+    let before = NoteFacts {
+        note_id: "1".into(),
+        model: "Linguist Grammar v4".into(),
+        cards: vec![],
+        missing_media: vec![],
+    };
+    let targets = vec!["Linguist Grammar v4".to_owned()];
+    let mut after = before.clone();
+    after.model = "Linguist Drill v1".into();
+    assert!(compare(&before, Some(&after), &targets).is_empty());
+    let vocab = vec!["Linguist Vocabulary v3".to_owned()];
+    assert_eq!(compare(&before, Some(&after), &vocab).len(), 1);
+}
+
+#[test]
 fn a_batch_is_ready_only_when_the_final_plan_has_no_open_issue() {
     let root = std::env::temp_dir().join(format!("lab-campaign-ready-{}", Uuid::new_v4()));
     let id = create(&root, spec(false), world_notes()[..2].to_vec());
