@@ -296,6 +296,8 @@ def perform_update_note(col, body, models):
     for tag in body["add_tags"]:
         if tag not in note.tags:
             note.tags.append(tag)
+    removed = set(body.get("remove_tags", ()))
+    note.tags = [tag for tag in note.tags if tag not in removed]
     col.update_note(note)
     _move_cards(col, col.card_ids_of_note(note_id), lambda _: deck_id)
     return note_id
@@ -303,7 +305,7 @@ def perform_update_note(col, body, models):
 
 def update_note(col, body, manifest_digest=None):
     """update_note: precondition CAS, optional mapped migration, fields, added
-    tags and deck placement. Retained cards keep their IDs and history."""
+    and removed `lab::` tags and deck placement. Retained cards keep their IDs and history."""
     return perform_update_note(col, body, preflight_update_note(col, body, manifest_digest))
 
 

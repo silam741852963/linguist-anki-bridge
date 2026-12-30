@@ -509,10 +509,7 @@ impl FakeCli {
                     .filter(|p| p[0] == "--item-id")
                     .map(|p| &p[1])
                     .collect();
-                let unit_approved = w
-                    .split_warning
-                    .iter()
-                    .any(|u| approved.contains(&u));
+                let unit_approved = w.split_warning.iter().any(|u| approved.contains(&u));
                 if args.iter().any(|a| a == "UNIT_WARNING") && !unit_approved {
                     return Output {
                         code: 2,
@@ -1473,7 +1470,11 @@ fn a_note_that_ran_out_of_drafts_without_an_example_is_deferred() {
         .unwrap();
     let data = BatchData::from_value(&record.data).unwrap();
     assert!(data.deferred.contains_key("101"), "{:?}", data.deferred);
-    assert!(!data.settled.iter().any(|n| n == "101"), "{:?}", data.settled);
+    assert!(
+        !data.settled.iter().any(|n| n == "101"),
+        "{:?}",
+        data.settled
+    );
 }
 
 #[test]
@@ -2660,6 +2661,12 @@ fn an_applied_note_is_done_again_after_a_fix() {
         BatchData::from_value(&new.data).unwrap().notes,
         std::slice::from_ref(&note)
     );
+    // The revamped note is on its target note type: it is read with the
+    // target's own fields (WP-24: every redo failed SOURCE_MAPPING_MODEL_CONFLICT).
+    assert_eq!(
+        BatchData::from_value(&new.data).unwrap().source,
+        "ja+revamped"
+    );
     let old = BatchData::from_value(&store.campaign_batch(id, 1).unwrap().data).unwrap();
     assert_eq!(
         old.deferred[&note],
@@ -2705,6 +2712,43 @@ fn notes_of_a_batch_skipped_because_none_prepared_are_requeued() {
     let out = campaign::engine::requeue(&mut store, id, &reasons, 6).unwrap();
     assert_eq!(out["requeued"][0]["from"], batch.batch, "{out}");
     assert_eq!(out["requeued"][0]["notes"], 2, "{out}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// WP-24 306-317: a merge whose leader failed to prepare comes back whole,
+/// its duplicate still merged into it.
+#[test]
+fn a_skipped_merge_is_requeued_with_its_duplicates() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-requeue-merge-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let mut store = linguist_store::Store::open_existing(&root).unwrap();
+    let batch = store.campaign_batches(id).unwrap()[0].clone();
+    let mut data = BatchData::from_value(&batch.data).unwrap();
+    let duplicate = data.notes.pop().unwrap();
+    data.merge = vec![duplicate.clone()];
+    let leader = data.notes[0].clone();
+    data.deferred.insert(
+        leader.clone(),
+        "PREPARE_FAILED: SOURCE_CAPTURE_TRANSIENT (ANKI_ACTION_REJECTED: notesInfo)".into(),
+    );
+    store
+        .update_campaign_batch(
+            id,
+            batch.batch,
+            batch.version,
+            "skipped",
+            &data.to_value(),
+            "batch",
+            &json!("test"),
+            5,
+        )
+        .unwrap();
+    let reasons = ["PREPARE_FAILED:".to_owned()];
+    let out = campaign::engine::requeue(&mut store, id, &reasons, 6).unwrap();
+    let next = out["requeued"][0]["batch"].as_i64().expect("requeued") as u32;
+    let fresh = BatchData::from_value(&store.campaign_batch(id, next).unwrap().data).unwrap();
+    assert_eq!(fresh.notes, vec![leader]);
+    assert_eq!(fresh.merge, vec![duplicate]);
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -3171,4 +3215,130 @@ fn a_rejection_wrapping_a_late_anki_read_is_a_wait_not_a_failure() {
     // An unknown outcome goes through recovery, never a plain retry.
     assert!(!failed("CHECKPOINT_EXPORT_UNKNOWN: ANKI_NATIVE_TIMEOUT: still Running").unavailable());
     assert!(!failed("PLAN_NOT_READY: open issues remain").unavailable());
+}
+
+#[test]
+fn a_revamped_source_reads_the_target_note_type() {
+    let mut en = source("en");
+    en.purpose = "english_vocab".into();
+    en.target_models = vec!["Linguist English Vocabulary v1".into()];
+    en.settings = vec![
+        "audio.provider=dictionary".into(),
+        "purposes.english_vocab.source_model=2. Picture Words".into(),
+        r#"purposes.english_vocab.fields={"expression": "Word"}"#.into(),
+    ];
+    let mut spec = spec(false);
+    spec.sources.push(en);
+    let revamped = spec.source("en+revamped").unwrap();
+    assert_eq!(revamped.id, "en+revamped");
+    assert_eq!(revamped.word_field.as_deref(), Some("Expression"));
+    assert!(!revamped.merge_duplicates);
+    assert_eq!(
+        revamped.settings,
+        vec![
+            "audio.provider=dictionary".to_owned(),
+            r#"purposes.english_vocab.fields={"audio":"Audio","enable_production":"EnableProduction","enable_spelling":"EnableSpelling","expression":"Expression","picture":"Picture","pronunciation":"Pronunciation"}"#.to_owned(),
+            "purposes.english_vocab.source_model=Linguist English Vocabulary v1".to_owned(),
+        ]
+    );
+    assert!(spec.source("nope+revamped").is_none());
+    let mut grammar = source("g");
+    grammar.purpose = "japanese_grammar".into();
+    grammar.target_models = vec!["Linguist Grammar v4".into()];
+    assert!(grammar.revamped().is_none());
+}
+
+#[test]
+fn a_note_already_on_its_target_type_is_requeued_to_the_revamped_source() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-requeue-v3-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let mut store = linguist_store::Store::open_existing(&root).unwrap();
+    let batch = store.campaign_batches(id).unwrap()[0].clone();
+    let mut data = BatchData::from_value(&batch.data).unwrap();
+    let (on_v3, other) = (data.notes[0].clone(), data.notes[1].clone());
+    data.deferred.insert(
+        on_v3.clone(),
+        "PREPARE_FAILED: SOURCE_CAPTURE_REVIEW_REQUIRED (SOURCE_MAPPING_MODEL_CONFLICT)".into(),
+    );
+    data.deferred.insert(
+        other.clone(),
+        "PREPARE_FAILED: SOURCE_CAPTURE_TRANSIENT (ANKI_ACTION_REJECTED: notesInfo)".into(),
+    );
+    store
+        .update_campaign_batch(
+            id,
+            batch.batch,
+            batch.version,
+            "skipped",
+            &data.to_value(),
+            "batch",
+            &json!("test"),
+            5,
+        )
+        .unwrap();
+    let reasons = ["PREPARE_FAILED:".to_owned()];
+    let first = campaign::engine::requeue_except(&mut store, id, &reasons, &[], 6).unwrap();
+    let new = store
+        .campaign_batch(id, first["requeued"][0]["batch"].as_u64().unwrap() as u32)
+        .unwrap();
+    let new = BatchData::from_value(&new.data).unwrap();
+    assert_eq!(new.source, "ja+revamped");
+    assert_eq!(new.notes, vec![on_v3]);
+    // The other note waits for the next pass, read with its own source.
+    let second = campaign::engine::requeue_except(&mut store, id, &reasons, &[], 7).unwrap();
+    let again = store
+        .campaign_batch(id, second["requeued"][0]["batch"].as_u64().unwrap() as u32)
+        .unwrap();
+    let again = BatchData::from_value(&again.data).unwrap();
+    assert_eq!((again.source.as_str(), again.notes), ("ja", vec![other]));
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn notes_of_a_merge_the_agent_skipped_come_back_one_by_one() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-requeue-merge-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let mut store = linguist_store::Store::open_existing(&root).unwrap();
+    let batch = store.campaign_batches(id).unwrap()[0].clone();
+    let mut data = BatchData::from_value(&batch.data).unwrap();
+    let (survivor, partner) = (data.notes[0].clone(), data.notes[1].clone());
+    data.notes = vec![survivor.clone()];
+    data.merge = vec![partner.clone()];
+    data.last_error = Some("SKIPPED: AGENT: homophones, not duplicates".into());
+    store
+        .update_campaign_batch(
+            id,
+            batch.batch,
+            batch.version,
+            "deferred",
+            &data.to_value(),
+            "batch",
+            &json!("test"),
+            5,
+        )
+        .unwrap();
+    // Another reason leaves it alone.
+    let none =
+        campaign::engine::requeue_except(&mut store, id, &["APPLY_FAILED:".to_owned()], &[], 6)
+            .unwrap();
+    assert_eq!(none["requeued"], json!([]));
+    let out =
+        campaign::engine::requeue_except(&mut store, id, &["AGENT:".to_owned()], &[], 7).unwrap();
+    let new = store
+        .campaign_batch(id, out["requeued"][0]["batch"].as_u64().unwrap() as u32)
+        .unwrap();
+    let new = BatchData::from_value(&new.data).unwrap();
+    assert_eq!(new.notes, vec![survivor.clone(), partner.clone()]);
+    assert!(new.merge.is_empty());
+    let old = store.campaign_batch(id, batch.batch).unwrap();
+    assert_eq!(old.phase, "done");
+    let old = BatchData::from_value(&old.data).unwrap();
+    assert!(old.deferred[&partner].starts_with("REQUEUED to batch"));
+    // Once.
+    let again =
+        campaign::engine::requeue_except(&mut store, id, &["AGENT:".to_owned()], &[], 8).unwrap();
+    assert_eq!(again["requeued"], json!([]));
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
 }

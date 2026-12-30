@@ -463,6 +463,11 @@ class NativeActions:
                 _require(body["marker_tag"] in observed["tags"], "BRIDGE_READBACK_MISMATCH")
             _require(observed["fields"] == {**observed["fields"], **body["fields"]},
                      "BRIDGE_READBACK_MISMATCH")
+            if variant == "update_note":
+                tags = set(observed["tags"])
+                _require(set(body["add_tags"]) <= tags
+                         and not tags & set(body.get("remove_tags", ())),
+                         "BRIDGE_READBACK_MISMATCH")
             return {"note_id": observed["id"], "model_id": observed["model_id"],
                     "content_digest": effects.content_digest(observed),
                     "card_ids": [card["id"] for card in observed["cards"]]}

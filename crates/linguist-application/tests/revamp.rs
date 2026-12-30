@@ -2302,6 +2302,44 @@ fn a_split_unit_that_already_has_a_note_merges_into_it() {
         panic!()
     };
     assert_eq!(v.expression, "折り目をつける");
+    // Every word already a note: the anchor keeps this note (WP-24 3943).
+    let (capture, mut settings) = setup(
+        "japanese_vocab",
+        &[("Word", "迷惑がかかる<div>迷惑がかかる人</div>")],
+        &[("expression", "Word")],
+    );
+    let root = std::env::temp_dir().join(format!("lab-split-merge-{}", uuid::Uuid::new_v4()));
+    settings
+        .values
+        .insert("storage.state_dir".into(), json!(root));
+    settings.values.insert(
+        "purposes.japanese_vocab.target_deck".into(),
+        json!("森の言葉"),
+    );
+    let prepared = publish_capture_draft(
+        &capture,
+        &settings,
+        "japanese_vocab",
+        &BTreeMap::from([("HOME".into(), "/tmp/lab-split-merge".into())]),
+    )
+    .unwrap();
+    let mut store = linguist_store::Store::open(&root).unwrap();
+    let plan = store.revision(prepared.plan_id, 1).unwrap();
+    let mut request = vocab_split::template(&plan, plan.documents[0].id).unwrap();
+    let mut selected = plan.clone();
+    selected.selection = selection.clone();
+    vocab_split::find_existing(&selected, &mut request, &Collection).unwrap();
+    assert_eq!(request.anchor_index, 0);
+    assert_eq!(request.units[0].existing_note, None);
+    assert_eq!(request.units[1].existing_note.as_deref(), Some("778"));
+    request.actor = "reviewer".into();
+    let raw = linguist_core::canonical::bytes(&request).unwrap();
+    let child = vocab_split::split(&mut store, &plan, &request, &raw).unwrap();
+    assert_eq!(child.documents.len(), 1);
+    let LearningContent::Vocabulary(v) = &child.documents[0].content else {
+        panic!()
+    };
+    assert_eq!(v.expression, "迷惑がかかる");
 }
 
 #[test]

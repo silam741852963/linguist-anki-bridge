@@ -45,6 +45,10 @@ class PayloadTest(unittest.TestCase):
                                                                 {"source": 1, "target": 0}])}):
             self.assertInvalid("update_note", dict(update, **edit))
         self.assertInvalid("update_note", dict(update, extra=1))
+        # 0.7.1: stale `lab::` tags, only when there is one, never a user's tag.
+        check("update_note", dict(update, remove_tags=["lab::connotation::neutral"]))
+        for removed in ([], ["mine"], ["revamped"], ["lab::a", "lab::a"]):
+            self.assertInvalid("update_note", dict(update, remove_tags=removed))
         restore = {"note_id": 7, "expected_pre_digest": PRE, "migration": None,
                    "fields": {"Front": "a"}, "tags": [], "card_decks": [
                        {"card_id": 11, "deck_id": 1}], "removed_card_ids": [12]}

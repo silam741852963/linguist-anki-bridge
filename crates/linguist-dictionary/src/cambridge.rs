@@ -64,6 +64,17 @@ fn first(node: ElementRef, css: &str) -> Option<String> {
         .map(text)
         .filter(|t| !t.is_empty())
 }
+/// An example a learner can read as one sentence: Cambridge also gives
+/// patterns with alternatives ("high/low esteem") and examples glossed in
+/// brackets ("(= We respected them a lot/very little)"), which a card would
+/// show as its own sentence (WP-24 3963).
+fn learner_sentence(example: &str) -> bool {
+    let chars: Vec<char> = example.chars().collect();
+    let alternatives = chars
+        .windows(3)
+        .any(|w| w[1] == '/' && w[0].is_alphabetic() && w[2].is_alphabetic());
+    !alternatives && !example.contains("(=")
+}
 fn all(node: ElementRef, css: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for value in node.select(&select(css)).map(text) {
@@ -437,6 +448,7 @@ pub fn parse_page(
                     }
                     let examples = all(def, ".def-body .examp .eg")
                         .into_iter()
+                        .filter(|sentence| learner_sentence(sentence))
                         .map(|sentence| Example {
                             sentence,
                             translation: String::new(),

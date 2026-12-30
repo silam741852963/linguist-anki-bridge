@@ -232,7 +232,7 @@ pub fn document(kind: Kind, store: &mut Store) -> LearningDocument {
             },
             template_manifest: None,
             captured_at_unix_seconds: Some(1),
-            tags: vec!["old".into()],
+            tags: vec!["old".into(), "lab::connotation::neutral".into()],
             cards: vec![],
             media_refs: vec![],
         });
@@ -573,7 +573,7 @@ impl Anki {
                         V2_SOURCE_DIGEST.into()
                     },
                     fields: source_fields(kind),
-                    tags: vec!["old".into()],
+                    tags: vec!["old".into(), "lab::connotation::neutral".into()],
                     cards: vec![studied_card()],
                 },
             );
@@ -778,6 +778,7 @@ impl Anki {
                 }
                 note.fields = update.fields.clone();
                 note.tags.extend(update.add_tags.iter().cloned());
+                note.tags.retain(|tag| !update.remove_tags.contains(tag));
                 for ordinal in Self::card_ordinals(&note.fields) {
                     if !note.cards.iter().any(|c| c.ordinal == ordinal) {
                         let id = self.id();

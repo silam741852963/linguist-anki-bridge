@@ -91,6 +91,65 @@ pub struct SourceSpec {
     pub extra_agent_codes: Vec<String>,
 }
 
+/// Suffix of the source ID a revamped note is prepared again from.
+pub const REVAMPED: &str = "+revamped";
+
+impl SourceSpec {
+    /// The source a note of this one is read from once it is on its target
+    /// note type. A redo (`campaign requeue --note`) prepares the revamped
+    /// note, and this source's own mapping names the old note type and its
+    /// fields, so every redo failed with SOURCE_MAPPING_MODEL_CONFLICT
+    /// (WP-24: 63 notes, every pass). `None` for a source that is not
+    /// vocabulary or whose target is not one managed vocabulary model.
+    pub fn revamped(&self) -> Option<SourceSpec> {
+        let [target] = self.target_models.as_slice() else {
+            return None;
+        };
+        let model = linguist_core::model::by_name(target)?;
+        let has = |f: &str| model.fields.iter().any(|m| m == f);
+        if !matches!(self.purpose.as_str(), "japanese_vocab" | "english_vocab")
+            || !has("Expression")
+            || !has("Pronunciation")
+        {
+            return None;
+        }
+        let fields: serde_json::Map<String, serde_json::Value> = [
+            ("expression", "Expression"),
+            ("pronunciation", "Pronunciation"),
+            ("picture", "Picture"),
+            ("audio", "Audio"),
+            ("enable_production", "EnableProduction"),
+            ("enable_spelling", "EnableSpelling"),
+        ]
+        .into_iter()
+        .filter(|(_, field)| has(field))
+        .map(|(role, field)| (role.to_owned(), serde_json::Value::from(field)))
+        .collect();
+        let (model_key, fields_key) = (
+            format!("purposes.{}.source_model=", self.purpose),
+            format!("purposes.{}.fields=", self.purpose),
+        );
+        let mut settings: Vec<String> = self
+            .settings
+            .iter()
+            .filter(|s| !s.starts_with(&model_key) && !s.starts_with(&fields_key))
+            .cloned()
+            .collect();
+        settings.push(format!("{fields_key}{}", serde_json::Value::Object(fields)));
+        settings.push(format!("{model_key}{target}"));
+        Some(SourceSpec {
+            id: format!("{}{REVAMPED}", self.id),
+            settings,
+            word_field: Some("Expression".into()),
+            reading_field: Some("Pronunciation".into()),
+            picture_field: None,
+            audio_field: None,
+            merge_duplicates: false,
+            ..self.clone()
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Pilot {
@@ -224,8 +283,18 @@ impl Spec {
         }
         Ok(())
     }
-    pub fn source(&self, id: &str) -> Option<&SourceSpec> {
-        self.sources.iter().find(|s| s.id == id)
+    /// A source by ID; `ID+revamped` is the source a note of `ID` is prepared
+    /// again from once it is on its target note type (see
+    /// [`SourceSpec::revamped`]).
+    pub fn source(&self, id: &str) -> Option<SourceSpec> {
+        if let Some(base) = id.strip_suffix(REVAMPED) {
+            return self
+                .sources
+                .iter()
+                .find(|s| s.id == base)
+                .and_then(SourceSpec::revamped);
+        }
+        self.sources.iter().find(|s| s.id == id).cloned()
     }
     pub fn policy(&self) -> Policy {
         self.policy.clone().unwrap_or_else(Policy::builtin)

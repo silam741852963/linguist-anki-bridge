@@ -898,9 +898,25 @@ fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bo
         }
         // A single kana (た from たま) matches anything: it does not count.
         let telling = |f: &String| f.chars().count() > 1 || f.chars().any(is_kanji);
-        if !forms
-            .iter()
-            .any(|f| telling(f) && sentence.contains(f.as_str()))
+        // A pattern written with 〜 (せっかく～～のに, 別に～～ない) is used
+        // when its parts come in order; the whole never stands in a sentence
+        // (WP-24 3659, 3677: every example was dropped).
+        let parts: Vec<&str> = expression
+            .split(['〜', '～', '~'])
+            .filter(|p| !p.is_empty())
+            .collect();
+        let in_order = parts.len() > 1
+            && parts.iter().any(|p| telling(&(*p).to_owned()))
+            && parts
+                .iter()
+                .try_fold(0, |from, part| {
+                    sentence[from..].find(part).map(|at| from + at + part.len())
+                })
+                .is_some();
+        if !in_order
+            && !forms
+                .iter()
+                .any(|f| telling(f) && sentence.contains(f.as_str()))
         {
             return true;
         }
@@ -1694,6 +1710,32 @@ mod compound_tests {
         assert!(!english_uses("dump", "He dropped his bags."));
         // A placeholder alone is no word to look for.
         assert!(!english_uses("something", "Something happened."));
+    }
+
+    #[test]
+    fn a_pattern_with_a_wave_dash_is_used_when_its_parts_come_in_order() {
+        let mut document = LearningDocument::from_json(include_bytes!(
+            "../../../../contracts/v2/fixtures/vocabulary.json"
+        ))
+        .unwrap();
+        if let LearningContent::Vocabulary(v) = &mut document.content {
+            v.expression = "せっかく～～のに".into();
+            v.reading = String::new();
+            v.dictionary.clear();
+        }
+        use super::repeats_the_word;
+        use linguist_core::{LearningContent, LearningDocument};
+        let claim = |s: &str| serde_json::json!({"sentence": s, "translation": "x"}).to_string();
+        assert!(!repeats_the_word(
+            &document,
+            "examples",
+            &claim("せっかく作ったのに、誰も食べてくれなかった。")
+        ));
+        assert!(repeats_the_word(
+            &document,
+            "examples",
+            &claim("のに、せっかく作った。")
+        ));
     }
 
     #[test]

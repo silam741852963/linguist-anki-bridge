@@ -277,6 +277,9 @@ class NativeRuntimeTest(unittest.TestCase):
                           session_epoch=session["session_epoch"])
         self.assertEqual(base64.b64decode(media), data)
         # Update under the content precondition; card IDs and history are kept.
+        stale = self.col.get_note(note_id)
+        stale.tags.append("lab::connotation::neutral")
+        self.col.update_note(stale)
         card_id = self.col.card_ids_of_note(note_id)[0]
         card = self.col.get_card(card_id)
         card.start_timer()
@@ -286,13 +289,16 @@ class NativeRuntimeTest(unittest.TestCase):
         fields = dict(observed["fields"], Meaning="to eat (food)")
         operation, _, _ = self.mutate(session, owner, "update_note", {
             "note_id": note_id, "expected_pre_digest": effects.content_digest(observed),
-            "migration": None, "fields": fields, "add_tags": ["revamped"], "deck_id": deck_id})
+            "migration": None, "fields": fields, "add_tags": ["revamped"],
+            "remove_tags": ["lab::connotation::neutral"], "deck_id": deck_id})
         self.scheduler.run()
         updated = self.status(session, operation)
         self.assertEqual(updated["state"], "verified", updated)
         after = self.call("labInspect", kind="note", note_id=note_id,
                           session_epoch=session["session_epoch"])
         self.assertEqual(after["fields"]["Meaning"], "to eat (food)")
+        self.assertIn("revamped", after["tags"])
+        self.assertNotIn("lab::connotation::neutral", after["tags"])
         self.assertEqual([c["id"] for c in after["cards"]], [c["id"] for c in observed["cards"]])
         self.assertEqual(after["cards"][0]["history_digest"], observed["cards"][0]["history_digest"])
         # A stale precondition is refused before any write.

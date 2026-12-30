@@ -47,7 +47,10 @@ a request whose key differs. Mutation variants: `install_model`,
 `export_checkpoint`, `store_media`, `create_note`, `update_note`,
 `restore_note`, `delete_unstudied_created_note`. Each has an exact bounded
 body (`payloads.py`); unknown properties, variants or replayed UUIDs with a
-different payload are refused.
+different payload are refused. Since 0.7.1 `update_note` may carry
+`remove_tags`: `lab::` tags the CLI's render no longer derives, present only
+when there is one; a user's own tag is never named, and the read-back checks
+that none of them is left.
 
 ## Execution
 

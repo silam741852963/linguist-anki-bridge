@@ -304,6 +304,12 @@ pub fn find_existing(
             }
         }
         request.anchor_index = index;
+    } else {
+        // Every word is a note already: this note stays the anchor's word
+        // and the others merge into theirs; an anchor that merged was always
+        // refused (WP-24 3943: ただ今/たった今, both notes already).
+        let anchor = request.anchor_index;
+        request.units[anchor].existing_note = None;
     }
     Ok(())
 }

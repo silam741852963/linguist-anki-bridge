@@ -353,3 +353,26 @@ fn a_definition_the_page_repeats_is_one_sense() {
     };
     assert_eq!(keys(&twice), keys(&once), "the repeated definition is one sense");
 }
+
+#[test]
+fn an_example_listing_alternatives_or_glossing_itself_is_left_out() {
+    // WP-24 3963: "esteem" drafted "We held them in high/low esteem (= We
+    // respected them a lot/very little)." as a learner's sentence.
+    let examp = r#"<div class="examp dexamp"><span class="eg deg">Seles is a tenacious <a class="query" href="https://dictionary.cambridge.org/dictionary/english/opponent" title="opponent" rel="">opponent</a> – she never gives in.</span></div>"#;
+    let html = include_str!("fixtures/cambridge-tenacious.html").replacen(
+        examp,
+        &format!(
+            r#"<div class="examp dexamp"><span class="eg deg">They held her in high/low esteem (= respected her a lot/very little).</span></div><div class="examp dexamp"><span class="eg deg">a tenacious grip (= a firm one)</span></div>{examp}"#
+        ),
+        1,
+    );
+    assert!(html.contains("high/low esteem"));
+    let page = page("tenacious", &html);
+    let sentences: Vec<_> = page.entries[0].senses[0]
+        .examples
+        .iter()
+        .map(|e| e.sentence.as_str())
+        .collect();
+    assert_eq!(sentences.len(), 1, "{sentences:?}");
+    assert!(sentences[0].starts_with("Seles is a tenacious opponent"));
+}

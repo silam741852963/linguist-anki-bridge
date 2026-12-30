@@ -181,14 +181,14 @@ fn s(args: &[&str]) -> Vec<String> {
 }
 
 impl Context<'_> {
-    fn source(&self, data: &BatchData) -> Result<&SourceSpec, String> {
+    fn source(&self, data: &BatchData) -> Result<SourceSpec, String> {
         self.definition
             .spec
             .source(&data.source)
             .ok_or_else(|| "CAMPAIGN_SOURCE_UNKNOWN".into())
     }
     fn cli(&self, data: &BatchData, args: Vec<String>) -> Result<Output, String> {
-        Ok(self.runner.run(self.source(data)?, &args))
+        Ok(self.runner.run(&self.source(data)?, &args))
     }
     /// As `cli`, but a command that failed only because Anki did not answer
     /// (busy, or reopening its collection for a checkpoint export) is run
@@ -1549,7 +1549,7 @@ impl Context<'_> {
     }
 
     fn verifying(&self, record: &BatchRecord, mut data: BatchData) -> Result<Step, String> {
-        let source = self.source(&data)?.clone();
+        let source = self.source(&data)?;
         let mut problems = Vec::new();
         let mut unwritten = Vec::new();
         for (note, before) in &data.before {
@@ -2552,16 +2552,45 @@ fn requeue_locked(
 ) -> Result<Value, String> {
     let mut created = Vec::new();
     let mut found = std::collections::BTreeSet::new();
+    let spec = Definition::effective(store, id)?.spec;
     for record in store.campaign_batches(id)? {
         // A batch whose every note failed to prepare ends skipped: its
         // deferred notes come back too (WP-24: 60 notes of five batches).
-        if record.phase != "done" && record.phase != "skipped" {
+        // A batch the agent skipped before approval wrote nothing: each of
+        // its notes, a merge's too, comes back on its own when the skip's
+        // reason matches (WP-24 313: two notes of "bail" were bail and bale).
+        let skipped_by_agent = record.phase == "deferred";
+        if record.phase != "done" && record.phase != "skipped" && !skipped_by_agent {
             continue;
         }
         let mut data = BatchData::from_value(&record.data)?;
-        if !data.merge.is_empty() {
+        if skipped_by_agent {
+            let Some(skip) = data
+                .last_error
+                .as_deref()
+                .and_then(|e| e.strip_prefix("SKIPPED: "))
+                .map(str::to_owned)
+            else {
+                continue;
+            };
+            let merged = std::mem::take(&mut data.merge);
+            for note in data.notes.iter().chain(&merged) {
+                data.deferred
+                    .entry(note.clone())
+                    .or_insert_with(|| skip.clone());
+            }
+            data.notes.extend(merged);
+        } else if !data.merge.is_empty() && record.phase != "skipped" {
             continue;
         }
+        // A merge that failed to prepare wrote nothing: it comes back whole,
+        // its duplicates still merged into it (WP-24 306-317: six pairs such
+        // as 本 and 本&nbsp; were left on the old note type).
+        let merge = if record.phase == "skipped" {
+            data.merge.clone()
+        } else {
+            Vec::new()
+        };
         let mut notes: Vec<String> = data
             .deferred
             .iter()
@@ -2584,8 +2613,29 @@ fn requeue_locked(
         if notes.is_empty() {
             continue;
         }
+        // A revamped note is on its target note type now: it is read with
+        // the revamped source's mapping, not its old note type's.
+        let revamped = format!(
+            "{}{}",
+            data.source.trim_end_matches(crate::campaign::REVAMPED),
+            crate::campaign::REVAMPED
+        );
+        let on_target = |note: &String| {
+            let why = &data.deferred[note];
+            why.starts_with("REDO:") || why.contains("SOURCE_MAPPING_MODEL_CONFLICT")
+        };
+        let source = if revamped != data.source
+            && spec.source(&revamped).is_some()
+            && notes.iter().any(on_target)
+        {
+            // One batch reads one note type: the others wait for a later pass.
+            notes.retain(on_target);
+            revamped
+        } else {
+            data.source.clone()
+        };
         let fresh = BatchData {
-            source: data.source.clone(),
+            source,
             split_candidates: data
                 .split_candidates
                 .iter()
@@ -2593,6 +2643,7 @@ fn requeue_locked(
                 .cloned()
                 .collect(),
             notes: notes.clone(),
+            merge: if notes.is_empty() { Vec::new() } else { merge },
             ..BatchData::default()
         };
         let next = store

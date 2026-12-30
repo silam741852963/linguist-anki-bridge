@@ -124,6 +124,7 @@ fn seed(f: &Fixture, group: Option<Uuid>, commit: bool) -> (Uuid, Uuid) {
         migration: None,
         fields: desired.fields.clone(),
         add_tags: vec!["linguist".into()],
+        remove_tags: vec![],
         deck_id: 500,
     });
     let expected = serde_json::to_value(&desired).unwrap();

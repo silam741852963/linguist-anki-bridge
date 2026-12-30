@@ -118,7 +118,11 @@ fn restore_after_later_study_restores_content_and_keeps_new_history() {
     );
     assert!(plan.cards[0].later_reviews && plan.cards[0].retained);
     assert_eq!(plan.cards[0].deck_after, Some(HOME_DECK));
-    assert_eq!(plan.tags.as_ref().unwrap().restored, vec!["old".to_owned()]);
+    // The original tag set comes back whole, a `lab::` tag the apply removed too.
+    assert_eq!(
+        plan.tags.as_ref().unwrap().restored,
+        vec!["lab::connotation::neutral".to_owned(), "old".to_owned()]
+    );
     let mutations = anki.mutations();
     let outcome = restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).unwrap();
     assert_eq!(
@@ -132,7 +136,10 @@ fn restore_after_later_study_restores_content_and_keeps_new_history() {
     assert_eq!(anki.mutations(), mutations + 1);
     let note = &anki.notes[&10];
     assert_eq!(note.fields, original.fields);
-    assert_eq!(note.tags, vec!["old".to_owned()]);
+    let (mut now, mut then) = (note.tags.clone(), original.tags.clone());
+    now.sort();
+    then.sort();
+    assert_eq!(now, then);
     let card = &note.cards[0];
     assert_eq!((card.id, card.deck_id), (20, HOME_DECK));
     // Current scheduling and the later review are preserved, not rewound.
@@ -256,7 +263,7 @@ fn later_personal_edits_conflict_until_explicitly_merged() {
     assert_eq!(note.fields["Expression"], "食べる");
     let mut tags = note.tags.clone();
     tags.sort();
-    assert_eq!(tags, vec!["later", "mine", "old"]);
+    assert_eq!(tags, vec!["lab::connotation::neutral", "later", "mine", "old"]);
     assert_eq!(note.cards[0].deck_id, 777);
 }
 

@@ -283,13 +283,19 @@ def _create_note(body, operation_id, approved_digest):
 
 
 def _update_note(body, *_):
-    _exact(body, {"note_id", "expected_pre_digest", "migration", "fields", "add_tags",
-                  "deck_id"})
+    keys = {"note_id", "expected_pre_digest", "migration", "fields", "add_tags", "deck_id"}
+    # 0.7.1: `lab::` tags the CLI's render no longer derives; sent only when
+    # there is one, never a user's own tag.
+    _exact(body, keys | ({"remove_tags"} if "remove_tags" in body else set()))
     _int_id(body["note_id"])
     _precondition(body["expected_pre_digest"])
     _migration(body["migration"])
     _field_map(body["fields"])
     _tags(body["add_tags"])
+    if "remove_tags" in body:
+        removed = _tags(body["remove_tags"], minimum=1)
+        if any(not tag.startswith("lab::") or tag in body["add_tags"] for tag in removed):
+            raise _invalid()
     _int_id(body["deck_id"])
 
 

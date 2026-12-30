@@ -261,6 +261,9 @@ fn study_between_preparation_and_apply_is_captured_fresh_and_preserved() {
     assert!(note.fields["Meaning"].contains("to eat"));
     assert!(note.tags.contains(&"old".to_owned()) && note.tags.contains(&"linguist".to_owned()));
     assert!(!note.tags.iter().any(|t| t.starts_with("lab_op_")));
+    // A `lab::` tag the render no longer derives is removed, the user's kept
+    // (WP-24 3947: a re-revamped note kept one and failed its read-back).
+    assert!(!note.tags.contains(&"lab::connotation::neutral".to_owned()));
     let card = &note.cards[0];
     assert_eq!(card.id, 20);
     assert_eq!(card.deck_id, TARGET_DECK);

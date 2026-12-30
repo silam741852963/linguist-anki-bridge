@@ -124,8 +124,15 @@ pub struct UpdateNote {
     pub expected_pre_digest: String,
     pub migration: Option<Migration>,
     pub fields: BTreeMap<String, String>,
-    /// Added tags only; no existing tag is removed.
+    /// Added tags.
     pub add_tags: Vec<String>,
+    /// `lab::` tags the current render no longer derives (WP-27), removed;
+    /// the user's own tags are never named here. Absent from the payload when
+    /// empty, so a companion before 0.7.1 refuses only an update that needs it
+    /// (WP-24 3947: a re-revamped note kept `lab::connotation::neutral` and
+    /// failed its read-back).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_tags: Vec<String>,
     /// Every card of the note ends in this deck.
     pub deck_id: i64,
 }
@@ -1876,6 +1883,12 @@ pub(crate) fn apply_item_with(
                         .tags
                         .iter()
                         .filter(|tag| !existing.contains(tag))
+                        .cloned()
+                        .collect(),
+                    remove_tags: note
+                        .tags
+                        .iter()
+                        .filter(|tag| tag.starts_with("lab::") && !desired.tags.contains(tag))
                         .cloned()
                         .collect(),
                     deck_id: pre.deck_id,
