@@ -225,7 +225,8 @@ def main():
     r.run("v2_schemas", [ANKI_PYTHON, "scripts/verify-v2-schemas.py"])
     r.run("config_schema", [ANKI_PYTHON, "scripts/verify-config-schema.py"])
     r.run("settings_coverage", cargo_test + ["-p", "linguist-config", "--test", "coverage",
-                                             "--test", "presets", "--test", "config"])
+                                             "--test", "presets", "--test", "config",
+                                             "--test", "setting_proofs"])
     r.run("corpus_current", ["python3", "scripts/generate-semantic-corpus.py", "--check"])
     r.run("semantic_corpus", cargo_test + ["-p", "linguist-application", "--test",
                                            "semantic_corpus", "--", "--nocapture"])
@@ -321,6 +322,8 @@ def main():
         if (out / "scenarios" / "native_faults.txt").exists() else ""
     identity = (out / "scenarios" / "identity_preconditions.txt").read_text() \
         if (out / "scenarios" / "identity_preconditions.txt").exists() else ""
+    proofs_path = ROOT / "docs/cli/configuration/setting-proofs.json"
+    proofs = json.loads(proofs_path.read_text()) if proofs_path.exists() else {"proofs": {}, "unproven": {"*": "no proof map"}}
     gates = {
         "EV-01": dict(
             keys=["domain_contracts", "jcs_vectors", "v2_schemas", "native_templates"],
@@ -333,13 +336,16 @@ def main():
             ], blocked=None),
         "EV-02": dict(
             keys=["settings_coverage", "config_schema"],
-            fixtures=["docs/cli/configuration/settings-registry.json", "docs/cli/configuration/purpose-defaults.json"],
+            fixtures=["docs/cli/configuration/settings-registry.json", "docs/cli/configuration/purpose-defaults.json",
+                      "docs/cli/configuration/setting-proofs.json"],
             assertions=[
                 assertion("every registry entry has a consumer or reported unavailable feature", r.ok("settings_coverage"), "186 entries"),
                 assertion("final purpose presets", r.ok("settings_coverage"), "4 presets"),
                 assertion("normalized config schema covers defaults", r.ok("config_schema"), "186 entries"),
+                assertion("every setting names a non-default behaviour test that exists", r.ok("settings_coverage") and not proofs["unproven"],
+                          f"{len(proofs['proofs'])} proven, {len(proofs['unproven'])} unproven: {', '.join(sorted(proofs['unproven'])) or 'none'}"),
             ],
-            blocked="EV02_NONDEFAULT_CONSUMER_TESTS_INCOMPLETE"),
+            blocked="EV02_NONDEFAULT_CONSUMER_TESTS_INCOMPLETE" if proofs["unproven"] else None),
         "EV-03": dict(
             keys=["addon_build", "python_companion", "python_companion_anki", "native_transport", "scenarios"],
             fixtures=["addons/linguist_bridge/*.py", "scripts/disposable-anki-desktop.py"],
