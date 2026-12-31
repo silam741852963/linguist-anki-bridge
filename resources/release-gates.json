@@ -3,7 +3,7 @@
   "gates": [
     {
       "id": "EV-01",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-01",
@@ -21,12 +21,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-01.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-02",
-      "status": "fail",
+      "status": "blocked",
       "design": "finalized",
       "owners": [
         "WP-02",
@@ -47,11 +46,11 @@
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-02.json"
       ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      "failure_code": "EV02_NONDEFAULT_CONSUMER_TESTS_INCOMPLETE"
     },
     {
       "id": "EV-03",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-03"
@@ -67,12 +66,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-03.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-04",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-03",
@@ -89,12 +87,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-04.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-05",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-03",
@@ -113,12 +110,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-05.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-06",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-03",
@@ -139,12 +135,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-06.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-07",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-04",
@@ -163,12 +158,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-07.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-08",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-05",
@@ -185,12 +179,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-08.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-09",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-08",
@@ -205,12 +198,11 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-09.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-10",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-05",
@@ -230,8 +222,7 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-10.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     },
     {
       "id": "EV-11",
@@ -307,7 +298,7 @@
     },
     {
       "id": "EV-14",
-      "status": "fail",
+      "status": "pass",
       "design": "finalized",
       "owners": [
         "WP-01",
@@ -330,8 +321,7 @@
       ],
       "evidence_paths": [
         "docs/cli/evidence/release-2026-12-31/EV-14.json"
-      ],
-      "failure_code": "RELEASE_CHECK_COMMAND_FAILED"
+      ]
     }
   ]
 }
