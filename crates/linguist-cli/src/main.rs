@@ -284,6 +284,9 @@ enum SnapshotCommand {
         /// Restore through the verified companion add-on (refused without one).
         #[arg(long)]
         apply: bool,
+        /// Settle an interrupted restore after the collection session changed.
+        #[arg(long, conflicts_with = "decision")]
+        rebind: bool,
     },
     /// Write one snapshot as a private JSON file.
     Export {
@@ -1899,7 +1902,17 @@ fn run(cli: Cli) -> Result<u8, String> {
                     snapshot,
                     decision,
                     apply,
+                    rebind,
                 } => {
+                    if rebind && !apply {
+                        return Err(
+                            "APPLY_FLAG_REQUIRED: --rebind needs the current invocation's --apply"
+                                .into(),
+                        );
+                    }
+                    if rebind {
+                        return native_writes::settle_restore(&settings, snapshot);
+                    }
                     if !exists {
                         return Err("SNAPSHOT_NOT_FOUND".into());
                     }

@@ -332,10 +332,12 @@ fn closed_safely(journal: &OperationJournal) -> bool {
             .steps
             .iter()
             .any(|step| step.state == StepState::ObservedFailure)
-            || journal
-                .issues
-                .iter()
-                .any(|issue| issue.code == "RESTORE_SESSION_CLOSED"))
+            || journal.issues.iter().any(|issue| {
+                matches!(
+                    issue.code.as_str(),
+                    "RESTORE_SESSION_CLOSED" | "RESTORE_CLOSED_BEFORE_WRITE"
+                )
+            }))
 }
 
 /// An earlier restore journal for this target that must be resumed rather
@@ -1579,17 +1581,17 @@ fn outcome(
         kept_created_notes: vec![],
         issues: journal.version.journal.issues.clone(),
         next_command: if (state == OperationState::FailedBeforeWrite
-            && journal
-                .version
-                .journal
-                .issues
-                .iter()
-                .any(|issue| issue.code == "RESTORE_RESUMED_NEW_SESSION"))
+            && journal.version.journal.issues.iter().any(|issue| {
+                matches!(
+                    issue.code.as_str(),
+                    "RESTORE_RESUMED_NEW_SESSION" | "RESTORE_CLOSED_BEFORE_WRITE"
+                )
+            }))
             || closed_safely(&journal.version.journal)
         {
             Some(format!("snapshots restore {snapshot}"))
         } else {
-            unresolved.then(|| restore_command(snapshot))
+            unresolved.then(|| journal.recovery.clone())
         },
     })
 }
@@ -1613,6 +1615,134 @@ fn load_restore(store: &Store, operation: Uuid) -> Result<(RestoreOperationRecor
     Ok((record, intent))
 }
 
+/// Explicit settlement after a restart. This path never dispatches an effect.
+pub fn settle_rebound(
+    store: &mut Store,
+    lease: &LeaseToken,
+    port: &mut dyn ApplyPort,
+    snapshot: Uuid,
+) -> Result<RestoreOutcome> {
+    store.validate_lease(lease)?;
+    let target = store.snapshot(snapshot)?.snapshot.operation_id;
+    let target_journal = store.journal(target)?.journal;
+    let operation = unresolved_restore(store, &target_journal)?.ok_or("RESTORE_REBIND_NOTHING")?;
+    let (_, intent) = load_restore(store, operation)?;
+    let version = store.journal(operation)?;
+    let current = port.execution_binding()?;
+    let binding = &version.journal.binding;
+    if !same_collection(binding, &current) {
+        return Err("RESTORE_IDENTITY_MISMATCH: profile, path, bridge or lineage changed".into());
+    }
+    if !apply::loopback(&current.endpoint) {
+        return Err(
+            "APPLY_REMOTE_MUTATION_UNAVAILABLE: managed writes require a loopback bridge".into(),
+        );
+    }
+    if binding.session_epoch == current.session_epoch {
+        return Err("RESTORE_REBIND_NOT_NEEDED".into());
+    }
+    let old_epoch = binding.session_epoch;
+    let approval = version.journal.approval_digest.clone();
+    let owner = port.begin(&current, &approval)?;
+    let context = restore_context(&intent, current, approval, owner.clone(), operation);
+    let result = (|| {
+        let mut journal = Journal {
+            store,
+            version,
+            recovery: rebind_command(snapshot),
+        };
+        if journal.version.journal.state == OperationState::Committed {
+            if journal.store.restore_receipt(operation)?.is_none() {
+                return Err("RESTORE_RECEIPT_MISSING".into());
+            }
+            let finished = finalize(&mut journal, port, &context, &intent, target);
+            return outcome(journal, snapshot, target, true, Some(finished));
+        }
+        journal.note_issue(
+            "RESTORE_SESSION_REBOUND",
+            format!(
+                "restore session {old_epoch} settled in session {}; collection mutations disabled",
+                context.binding.session_epoch
+            ),
+        )?;
+        for (index, step) in intent.steps.iter().enumerate() {
+            let state = journal.version.journal.steps[index].state;
+            if state == StepState::Verified {
+                continue;
+            }
+            if matches!(
+                state,
+                StepState::IntentRecorded | StepState::ObservedFailure
+            ) {
+                close_rebound(&mut journal)?;
+                return outcome(journal, snapshot, target, true, None);
+            }
+            let status = port.status(step.step_id)?;
+            if !matches!(
+                status,
+                apply::NativeStatus::Queued | apply::NativeStatus::Running
+            ) {
+                match apply::read_step(port, &context, step)? {
+                    apply::Readback::Expected(digest) => {
+                        apply::verify_step(&mut journal, index, digest)?;
+                        continue;
+                    }
+                    apply::Readback::Unchanged
+                        if matches!(state, StepState::RequestStarted | StepState::Unknown)
+                            && matches!(
+                                status,
+                                apply::NativeStatus::Absent
+                                    | apply::NativeStatus::Unknown { .. }
+                                    | apply::NativeStatus::FailedBeforeWrite { .. }
+                            ) =>
+                    {
+                        if state == StepState::RequestStarted {
+                            apply::to_unknown(
+                                &mut journal,
+                                index,
+                                "RESTORE_REBIND_NO_EFFECT",
+                                "read-back shows the precondition".into(),
+                            )?;
+                        }
+                        journal.note_issue(
+                            "RESTORE_CLOSED_BEFORE_WRITE",
+                            "read-back shows no effect; preview again and supply a new decision"
+                                .into(),
+                        )?;
+                        apply::observed_failure(&mut journal, index, "session_changed")?;
+                        return outcome(journal, snapshot, target, true, None);
+                    }
+                    _ => {}
+                }
+            }
+            journal.advance(|j| j.state = OperationState::NeedsRecovery)?;
+            return outcome(journal, snapshot, target, true, None);
+        }
+        let finished = finalize(&mut journal, port, &context, &intent, target);
+        outcome(journal, snapshot, target, true, Some(finished))
+    })();
+    let _ = port.end(&owner);
+    result
+}
+
+fn close_rebound(journal: &mut Journal) -> Result<()> {
+    journal.advance(|j| {
+        j.state = if j.steps.iter().any(|s| s.state == StepState::Verified) {
+            OperationState::NeedsRecovery
+        } else {
+            OperationState::FailedBeforeWrite
+        };
+        j.issues.push(restore_issue(
+            "RESTORE_CLOSED_BEFORE_WRITE",
+            "unfinished restore closed without sending; preview again and supply a new decision",
+        ));
+    })
+}
+
+pub fn rebind_command(snapshot: Uuid) -> String {
+    format!("linguist-anki-bridge snapshots restore {snapshot} --rebind --apply")
+}
+
 /// Resume one restore journal: reconcile every unverified reverse effect from
 /// native status and read-back, then finish. It never assumes a transactional
 /// rollback and never creates a second restore operation.
@@ -1630,7 +1760,12 @@ fn resume(
     if !same_collection(&binding, &current) {
         return Err("RESTORE_IDENTITY_MISMATCH: profile, path, bridge or lineage changed".into());
     }
-    let changed = binding.session_epoch != current.session_epoch;
+    if binding.session_epoch != current.session_epoch {
+        return Err(format!(
+            "RESTORE_SESSION_CHANGED: settle with `{}`",
+            rebind_command(snapshot)
+        ));
+    }
     let approval = version.journal.approval_digest.clone();
     let committed = version.journal.state == OperationState::Committed;
     if committed && store.restore_receipt(operation)?.is_none() {
@@ -1656,15 +1791,6 @@ fn resume(
         version,
         recovery: restore_command(snapshot),
     };
-    if changed && !committed {
-        journal.note_issue(
-            "RESTORE_RESUMED_NEW_SESSION",
-            format!(
-                "restore session {} resumed in session {}; collection mutations disabled",
-                binding.session_epoch, context.binding.session_epoch,
-            ),
-        )?;
-    }
     let stopped = if committed {
         false
     } else {
@@ -1674,11 +1800,7 @@ fn resume(
             &context,
             true,
             true,
-            if changed {
-                apply::Sends::Never
-            } else {
-                apply::Sends::Allowed
-            },
+            apply::Sends::Allowed,
         ) {
             Ok((_, stopped)) => stopped,
             Err(code) => {

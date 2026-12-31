@@ -8,3 +8,12 @@
 4. Shared model/media creation requires exact manifest/hash verification. Unknown backup export checks deterministic receipt path/checksum/coverage. Unknown deletion verifies original note IDs absent; never substitutes another note.
 5. Unexpected user edits or ambiguous identity produce needs_recovery with observed differences and allowed choices: adopt verified result, continue known safe step, restore, or export evidence for manual resolution. Record any review choice with observed-state digest.
 6. Execute remaining effects through the same step protocol. Finalize only after read-back. Recovery inspection is read-only; reconciliation that can write requires `--apply`.
+
+For a restore journal, `recover reconcile OPERATION --rebind --apply` points to
+`linguist-anki-bridge snapshots restore SNAPSHOT --rebind --apply`. This explicit
+settlement requires the same collection and a new session epoch. It sends no
+collection mutations: exact read-back adopts an effect; unsent work or a failed,
+absent or unknown native operation with unchanged read-back closes the attempt
+with `RESTORE_CLOSED_BEFORE_WRITE`. Preview again and supply a fresh `--decision`
+for any remaining restore. Pending operations and mismatched read-back (including
+study after a restore effect) remain in recovery for review.

@@ -15,7 +15,7 @@
 | Shared media/model or filename collision | No overwrite/deletion |
 | Split child succeeds, anchor fails | Exact child receipts; resume no duplicates |
 | Later source edits/reviews before restore | Conflict-aware merge; retained later study preserved |
-| Crash during restore | Restore journal resumes safely |
+| Crash during restore | Same-session resume uses the restore journal; after restart use `snapshots restore SNAPSHOT --rebind --apply` to adopt proven effects or close proven-absent/unsent work without mutations. Pending operations and changed read-back remain in recovery; closed work needs a fresh preview and decision. |
 | Concurrent apply/restore | Exactly one app writer; rejected second writer |
 | Cache prune during jobs/recovery | Reachable evidence survives |
 

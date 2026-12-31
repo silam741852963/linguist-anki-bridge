@@ -467,6 +467,28 @@ fn restore_scope(plan: &restore::RestorePlan) -> (Vec<i64>, Vec<i64>) {
     (notes, models)
 }
 
+/// Settle a restore after restart without a checkpoint or collection writes.
+pub(crate) fn settle_restore(
+    settings: &linguist_config::Effective,
+    snapshot: Uuid,
+) -> Result<u8, String> {
+    let client = crate::anki_client(settings)?;
+    let port = connect(&client, settings)?;
+    let mut writer = Writer::open(port, settings)?;
+    let result = (|| {
+        let outcome =
+            restore::settle_rebound(&mut writer.store, &writer.lease, &mut writer.port, snapshot)?;
+        let committed = outcome.state == Some(OperationState::Committed);
+        emit(&json!({
+            "schema_version": 2, "mode": "restore", "restore": outcome,
+            "collection_writes_enabled": false,
+        }))?;
+        Ok(if committed { 0 } else { 4 })
+    })();
+    writer.finish();
+    result
+}
+
 /// OP-43 `snapshots restore SNAPSHOT --decision FILE --apply`.
 pub(crate) fn restore_snapshot(
     settings: &linguist_config::Effective,
@@ -693,7 +715,11 @@ pub(crate) fn reconcile(
         if let Ok(record) = writer.store.restore_operation(operation) {
             return Err(format!(
                 "RESTORE_RESUME_REQUIRED: resume with `{}`",
-                restore::restore_command(record.target_snapshot)
+                if rebind {
+                    restore::rebind_command(record.target_snapshot)
+                } else {
+                    restore::restore_command(record.target_snapshot)
+                }
             ));
         }
         let decision = if rebind {

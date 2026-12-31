@@ -1317,7 +1317,7 @@ fn a_new_session_closes_unsent_restore_work_and_allows_a_fresh_restore() {
         });
         anki.binding.session_epoch = Uuid::new_v4();
         let before = (anki.mutations(), anki.note_reads);
-        let outcome = resume(&mut s, &mut anki, snapshot);
+        let outcome = rebind(&mut s, &mut anki, snapshot);
         assert_eq!(
             outcome.state,
             Some(if with_media {
@@ -1335,7 +1335,7 @@ fn a_new_session_closes_unsent_restore_work_and_allows_a_fresh_restore() {
             outcome
                 .issues
                 .iter()
-                .any(|i| i.code == "RESTORE_SESSION_CLOSED")
+                .any(|i| i.code == "RESTORE_CLOSED_BEFORE_WRITE")
         );
         assert!(
             s.journal(operation)
@@ -1355,7 +1355,7 @@ fn a_new_session_never_resends_a_restore_with_verified_media() {
     let (mut s, mut anki, snapshot, operation) = crash_case(Fault::LoseBeforeEffect, false);
     anki.binding.session_epoch = Uuid::new_v4();
     let before = anki.mutations();
-    let outcome = resume(&mut s, &mut anki, snapshot);
+    let outcome = rebind(&mut s, &mut anki, snapshot);
     assert_eq!(outcome.state, Some(OperationState::NeedsRecovery));
     assert_eq!(anki.mutations(), before);
     assert_eq!(
@@ -1379,7 +1379,7 @@ fn a_new_session_adopts_proven_restore_effects_without_mutating() {
         let old_epoch = anki.binding.session_epoch;
         anki.binding.session_epoch = Uuid::new_v4();
         let before = anki.mutations();
-        let outcome = resume(&mut s, &mut anki, snapshot);
+        let outcome = rebind(&mut s, &mut anki, snapshot);
         assert_eq!(outcome.state, Some(OperationState::Committed));
         assert_eq!(outcome.target_state, OperationState::Restored);
         assert_eq!(anki.mutations(), before);
@@ -1399,7 +1399,7 @@ fn a_new_session_adopts_proven_restore_effects_without_mutating() {
         let issue = outcome
             .issues
             .iter()
-            .find(|i| i.code == "RESTORE_RESUMED_NEW_SESSION")
+            .find(|i| i.code == "RESTORE_SESSION_REBOUND")
             .unwrap();
         assert!(issue.message.contains(&old_epoch.to_string()));
         assert!(
@@ -1419,22 +1419,37 @@ fn a_new_session_finalizes_a_committed_restore_using_only_its_receipt() {
     rewind_restore_to(&s, target, |j| j.state == OperationState::Committed);
     anki.binding.session_epoch = Uuid::new_v4();
     let before = (anki.owners, anki.note_reads, anki.mutations());
-    let outcome = resume(&mut s, &mut anki, snapshot);
+    let restore_operation = done.restore_operation.unwrap();
+    let sequence = s.store.journal(restore_operation).unwrap().sequence;
+    let outcome = rebind(&mut s, &mut anki, snapshot);
     assert_eq!(outcome.target_state, OperationState::Restored);
     assert_eq!(outcome.receipt, done.receipt);
-    assert_eq!((anki.owners, anki.note_reads, anki.mutations()), before);
+    assert_eq!(
+        (anki.owners, anki.note_reads, anki.mutations()),
+        (before.0 + 1, before.1, before.2)
+    );
+    assert_eq!(
+        s.store.journal(restore_operation).unwrap().sequence,
+        sequence
+    );
 }
 
 #[test]
 fn a_new_session_keeps_unproven_or_changed_restore_effects_stopped() {
     for fault in [Fault::UnknownNoEffect, Fault::LoseAfterEffect] {
         let (mut s, mut anki, snapshot, operation) = crash_case(fault, true);
-        if fault == Fault::LoseAfterEffect {
+        if fault == Fault::UnknownNoEffect {
+            anki.notes
+                .get_mut(&10)
+                .unwrap()
+                .fields
+                .insert("Meaning".into(), "later edit".into());
+        } else {
             anki.study();
         }
         anki.binding.session_epoch = Uuid::new_v4();
         let before = anki.mutations();
-        let outcome = resume(&mut s, &mut anki, snapshot);
+        let outcome = rebind(&mut s, &mut anki, snapshot);
         assert_eq!(outcome.state, Some(OperationState::NeedsRecovery));
         assert!(outcome.receipt.is_none());
         assert_eq!(anki.mutations(), before);
@@ -1462,4 +1477,144 @@ fn a_changed_lineage_refuses_to_resume_a_restore() {
     .unwrap_err();
     assert!(error.starts_with("RESTORE_IDENTITY_MISMATCH"), "{error}");
     assert_eq!((anki.owners, anki.mutations()), before);
+}
+
+fn rebind(
+    s: &mut Setup,
+    anki: &mut Anki,
+    snapshot: Uuid,
+) -> linguist_application::restore::RestoreOutcome {
+    linguist_application::restore::settle_rebound(&mut s.store, &s.token, anki, snapshot).unwrap()
+}
+
+#[test]
+fn plain_resume_requires_explicit_rebind_after_a_session_change() {
+    for fault in [Fault::LoseAfterEffect, Fault::UnknownAfterEffect] {
+        let (mut s, mut anki, snapshot, _) = crash_case(fault, true);
+        anki.binding.session_epoch = Uuid::new_v4();
+        let before = (anki.owners, anki.mutations());
+        let error = restore(
+            &mut s.store,
+            &s.token,
+            &mut anki,
+            &request(snapshot, None, Uuid::nil()),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("RESTORE_SESSION_CHANGED"), "{error}");
+        assert!(error.contains(&format!("snapshots restore {snapshot} --rebind --apply")));
+        assert_eq!((anki.owners, anki.mutations()), before);
+        let result = rebind(&mut s, &mut anki, snapshot);
+        assert_eq!(result.target_state, OperationState::Restored);
+        assert_eq!(anki.mutations(), before.1);
+    }
+}
+
+#[test]
+fn rebind_closes_proven_absent_effects_and_allows_a_new_decision() {
+    for fault in [Fault::LoseBeforeEffect, Fault::UnknownNoEffect] {
+        let (mut s, mut anki, snapshot, operation) = crash_case(fault, true);
+        anki.binding.session_epoch = Uuid::new_v4();
+        let before = anki.mutations();
+        let result = rebind(&mut s, &mut anki, snapshot);
+        assert_eq!(result.state, Some(OperationState::FailedBeforeWrite));
+        assert_eq!(anki.mutations(), before);
+        assert!(
+            result
+                .issues
+                .iter()
+                .any(|i| i.code == "RESTORE_CLOSED_BEFORE_WRITE")
+        );
+        assert_eq!(
+            result.next_command,
+            Some(format!("snapshots restore {snapshot}"))
+        );
+        let fresh = restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).unwrap();
+        assert_ne!(fresh.restore_operation, Some(operation));
+        assert_eq!(fresh.target_state, OperationState::Restored);
+    }
+}
+
+#[test]
+fn rebind_keeps_pending_native_operations_open() {
+    for status in [NativeStatus::Queued, NativeStatus::Running] {
+        for fault in [Fault::LoseBeforeEffect, Fault::LoseAfterEffect] {
+            let (mut s, mut anki, snapshot, operation) = crash_case(fault, true);
+            let step = s.journal(operation).steps[0].id;
+            anki.ledger.insert(step, status.clone());
+            anki.binding.session_epoch = Uuid::new_v4();
+            let before = anki.mutations();
+            let outcome = rebind(&mut s, &mut anki, snapshot);
+            assert_eq!(outcome.state, Some(OperationState::NeedsRecovery));
+            assert!(
+                !outcome
+                    .issues
+                    .iter()
+                    .any(|i| i.code == "RESTORE_CLOSED_BEFORE_WRITE")
+            );
+            assert_eq!(anki.mutations(), before);
+            assert_eq!(anki.ended, anki.owners);
+        }
+    }
+}
+
+#[test]
+fn rebind_refuses_a_changed_profile_or_lineage() {
+    for profile in [true, false] {
+        let (mut s, mut anki, snapshot, _) = crash_case(Fault::LoseBeforeEffect, true);
+        anki.binding.session_epoch = Uuid::new_v4();
+        if profile {
+            anki.binding.profile_fingerprint = "different".into();
+        } else {
+            anki.binding.lineage_id = Uuid::new_v4();
+        }
+        let before = (anki.owners, anki.mutations());
+        let error = linguist_application::restore::settle_rebound(
+            &mut s.store,
+            &s.token,
+            &mut anki,
+            snapshot,
+        )
+        .unwrap_err();
+        assert!(error.starts_with("RESTORE_IDENTITY_MISMATCH"), "{error}");
+        assert_eq!((anki.owners, anki.mutations()), before);
+    }
+}
+
+#[test]
+fn rebind_requires_an_unresolved_restore_in_a_different_session() {
+    let (mut s, mut anki, snapshot, _) = crash_case(Fault::LoseAfterEffect, true);
+    let error =
+        linguist_application::restore::settle_rebound(&mut s.store, &s.token, &mut anki, snapshot)
+            .unwrap_err();
+    assert_eq!(error, "RESTORE_REBIND_NOT_NEEDED");
+    anki.binding.session_epoch = Uuid::new_v4();
+    rebind(&mut s, &mut anki, snapshot);
+    let error =
+        linguist_application::restore::settle_rebound(&mut s.store, &s.token, &mut anki, snapshot)
+            .unwrap_err();
+    assert_eq!(error, "RESTORE_REBIND_NOTHING");
+}
+
+#[test]
+fn rebind_releases_the_native_owner_when_journal_persistence_fails() {
+    let (mut s, mut anki, snapshot, _) = crash_case(Fault::LoseAfterEffect, true);
+    anki.binding.session_epoch = Uuid::new_v4();
+    let db = rusqlite::Connection::open(s.root.join("state/state.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_rebind_journal BEFORE INSERT ON journal_events
+         BEGIN SELECT RAISE(ABORT, 'injected persistence failure'); END;",
+    )
+    .unwrap();
+    let before = (anki.owners, anki.ended, anki.mutations());
+    let error =
+        linguist_application::restore::settle_rebound(&mut s.store, &s.token, &mut anki, snapshot)
+            .unwrap_err();
+    assert!(
+        error.starts_with("APPLY_LOCAL_DURABILITY_FAILED"),
+        "{error}"
+    );
+    assert_eq!(
+        (anki.owners, anki.ended, anki.mutations()),
+        (before.0 + 1, before.1 + 1, before.2)
+    );
 }

@@ -391,3 +391,41 @@ fn split_group_preview_rejects_unknown_groups() {
         "{out:?}"
     );
 }
+
+#[test]
+fn restore_rebind_requires_apply_and_conflicts_with_a_decision() {
+    let f = Fixture(std::env::temp_dir().join(format!("lab-rebind-cli-{}", Uuid::new_v4())));
+    let snapshot = Uuid::new_v4().to_string();
+    let out = cli(&f)
+        .args(["snapshots", "restore", &snapshot, "--rebind"])
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("APPLY_FLAG_REQUIRED"),
+        "{out:?}"
+    );
+    let out = cli(&f)
+        .args([
+            "snapshots",
+            "restore",
+            &snapshot,
+            "--rebind",
+            "--apply",
+            "--decision",
+            "unused.json",
+        ])
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    let error = json(error.as_bytes());
+    assert_eq!(error["usage_kind"], "argument_conflict");
+    assert_eq!(error["argument"], "--rebind");
+    let out = cli(&f)
+        .args(["snapshots", "restore", &snapshot, "--rebind", "--apply"])
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("CAPABILITY_UNAVAILABLE"),
+        "{out:?}"
+    );
+}

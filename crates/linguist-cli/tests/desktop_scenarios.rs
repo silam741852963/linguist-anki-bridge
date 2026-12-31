@@ -788,7 +788,17 @@ fn revamp_workflow(
         assert_ne!(code, 0, "{stderr} {restored}");
         s.desktop.wait_for_exit();
         s.desktop.restart();
-        (code, restored, stderr) = s.cli(&["snapshots", "restore", &snapshot, "--apply"]);
+        let (plain_code, _, plain_error) = s.cli(&["snapshots", "restore", &snapshot, "--apply"]);
+        assert_ne!(plain_code, 0);
+        assert!(
+            plain_error.contains("RESTORE_SESSION_CHANGED"),
+            "{plain_error}"
+        );
+        let after_crash = s.desktop.note(note_id);
+        (code, restored, stderr) =
+            s.cli(&["snapshots", "restore", &snapshot, "--rebind", "--apply"]);
+        assert_eq!(s.desktop.note(note_id), after_crash);
+        assert_eq!(restored["collection_writes_enabled"], false);
         if point == "before_running" {
             assert_eq!(
                 restored["restore"]["state"], "failed_before_write",
@@ -2505,4 +2515,10 @@ fn restore_session_change_finishes_or_closes_without_resending() {
             None,
         );
     }
+}
+
+#[test]
+#[ignore = "needs disposable Anki desktop and the AnkiConnect zip"]
+fn restore_crash_rebind() {
+    restore_session_change_finishes_or_closes_without_resending();
 }
