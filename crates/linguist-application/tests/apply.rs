@@ -607,6 +607,19 @@ fn rejection_after_verified_media_is_a_known_partial_that_can_be_superseded() {
     // The stored media is reused by the superseding attempt; nothing is deleted.
     let next = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
     assert_eq!(next.state, OperationState::Committed);
+    assert_eq!(
+        s.journal(outcome.operation_id.unwrap()).state,
+        OperationState::Superseded
+    );
+    assert_eq!(s.store.pending_journal_count().unwrap(), 0);
+    assert!(
+        !s.store
+            .asset_census()
+            .unwrap()
+            .blockers()
+            .iter()
+            .any(|b| b.starts_with("GC_BLOCKED_BY_RECOVERY"))
+    );
     assert_eq!(anki.media_mutations, 1);
     assert_eq!(anki.media.len(), 1);
 }
@@ -991,4 +1004,158 @@ fn drill_model_production_task_maps_to_its_one_template() {
         ),
         Some(0)
     );
+}
+
+#[test]
+fn a_preset_change_refusal_explains_how_to_start_a_new_attempt() {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    anki.fault = Fault::RejectPresetChange;
+    let request = s.request();
+    let outcome = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert_eq!(outcome.state, OperationState::FailedBeforeWrite);
+    let message = &outcome.issues.last().unwrap().message;
+    assert!(message.contains("same FSRS preset"), "{message}");
+    assert!(message.contains("keep the note in its deck"), "{message}");
+    assert!(message.contains("start a new attempt"), "{message}");
+}
+
+#[test]
+fn reviewed_duplicates_are_skipped_while_create_new_still_applies() {
+    use linguist_application::duplicate_candidates::{Candidate, Report, record};
+    use linguist_core::review::{ResolutionRequest, resolve};
+    for action in ["skip", "create_new"] {
+        let mut s = setup(Kind::Create);
+        let mut anki = Anki::new(&s, Kind::Create);
+        let report = Report {
+            schema_version: 2,
+            plan_id: s.plan.id,
+            revision: 1,
+            plan_digest: s.digest.into(),
+            document_id: s.item,
+            observed_at_unix_seconds: 1,
+            candidates: vec![Candidate {
+                note_id: "1700000000001".into(),
+                model_matches: true,
+                compared_fields_match: true,
+                relation: "same_compared_fields",
+            }],
+            search_scope: "collection_text_candidates",
+            collection_duplicate_check_complete: false,
+            semantic_identity_verified: false,
+            apply_eligible: false,
+        };
+        let child = record(&mut s.store, &s.plan, s.digest, &report, 2)
+            .unwrap()
+            .unwrap();
+        let issue = linguist_core::validation::validate(&child.documents[0])
+            .into_iter()
+            .find(|i| i.code == "COLLECTION_DUPLICATE_REVIEW")
+            .unwrap();
+        let mut decided = resolve(
+            &child,
+            &ResolutionRequest {
+                schema_version: 2,
+                base_revision: child.revision,
+                base_digest: child.approval_digest().unwrap(),
+                document_id: s.item,
+                issue_id: issue.id,
+                input_digest: child.documents[0].semantic_digest().unwrap(),
+                actor: "reviewer".into(),
+                choice: ReviewChoice::Duplicate {
+                    note_id: "1700000000001".to_owned().try_into().unwrap(),
+                    action: action.into(),
+                },
+            },
+            "unix-seconds:3".into(),
+        )
+        .unwrap()
+        .revision;
+        decided.binding = s.plan.binding.clone();
+        assert!(!decided.rendered.is_empty());
+        let digest = s.store.publish_revision(&decided).unwrap();
+        let approval = s
+            .store
+            .approve_revision(&ApprovalRequest {
+                plan_id: decided.id,
+                revision: decided.revision,
+                digest: digest.clone(),
+                item_ids: None,
+                actor: "reviewer".into(),
+                accepted_warnings: linguist_core::plan_validation::inspect(&decided)
+                    .unwrap()
+                    .items
+                    .iter()
+                    .flat_map(|i| &i.issues)
+                    .filter(|i| i.severity == linguist_core::Severity::Warning)
+                    .map(|i| i.code.clone())
+                    .collect(),
+            })
+            .unwrap()
+            .unwrap();
+        let mut request = s.request();
+        request.revision = decided.revision;
+        request.digest = &digest;
+        request.approval_id = approval.id;
+        let result = apply_item(&mut s.store, &s.token, &mut anki, &request);
+        if action == "skip" {
+            assert!(
+                result
+                    .unwrap_err()
+                    .starts_with("APPLY_ITEM_SKIPPED_DUPLICATE")
+            );
+            assert_eq!(anki.mutations(), 0);
+        } else {
+            assert_eq!(result.unwrap().state, OperationState::Committed);
+            assert_eq!(anki.main_mutations, 1);
+        }
+    }
+}
+
+#[test]
+fn reconciliation_finalizes_a_legacy_partial_after_a_later_attempt_committed() {
+    let mut s = setup(Kind::CreateWithMedia);
+    let mut anki = Anki::new(&s, Kind::CreateWithMedia);
+    anki.fault = Fault::Reject;
+    let request = s.request();
+    let first = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    anki.fault = Fault::Pending;
+    let second = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert_eq!(second.state, OperationState::NeedsRecovery);
+    // Reproduce an older executor's committed journal, which left the first
+    // attempt pending. No external effect or receipt is invented here: the
+    // fake has already applied the second attempt and returned queued.
+    let before = s.store.journal(second.operation_id.unwrap()).unwrap();
+    let mut verified = before.journal.clone();
+    verified.state = OperationState::Verifying;
+    for step in &mut verified.steps {
+        step.state = StepState::Verified;
+        step.observed_digest = Some(step.expected_post_digest.clone());
+    }
+    let version = s.store.append_journal(&verified, Some(&before)).unwrap();
+    verified.state = OperationState::Committed;
+    s.store.append_journal(&verified, Some(&version)).unwrap();
+    let operation = first.operation_id.unwrap();
+    let mutations = anki.mutations();
+    let preview = reconcile(
+        &mut s.store,
+        &s.token,
+        &mut anki,
+        &reconcile_request(operation, false),
+    )
+    .unwrap();
+    assert_eq!(preview.state, OperationState::NeedsRecovery);
+    assert_eq!(s.journal(operation).state, OperationState::NeedsRecovery);
+    let outcome = reconcile(
+        &mut s.store,
+        &s.token,
+        &mut anki,
+        &reconcile_request(operation, true),
+    )
+    .unwrap();
+    assert_eq!(outcome.state, OperationState::Superseded);
+    assert!(outcome.next_command.is_none());
+    assert_eq!(s.store.pending_journal_count().unwrap(), 0);
+    assert_eq!(anki.mutations(), mutations);
+    assert_eq!(anki.media.len(), 1);
 }

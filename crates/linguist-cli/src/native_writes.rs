@@ -722,6 +722,7 @@ pub(crate) fn reconcile(
             OperationState::Committed
                 | OperationState::FailedBeforeWrite
                 | OperationState::Restored
+                | OperationState::Superseded
         );
         emit(&json!({"schema_version": 2, "mode": "reconcile", "reconcile": outcome}))?;
         Ok(if resolved { 0 } else { 4 })

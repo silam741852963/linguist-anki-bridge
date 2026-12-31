@@ -55,7 +55,10 @@ pub fn latest_by_note(
             Err(code) if code == "JOURNAL_NOT_FOUND" => continue,
             Err(code) => return Err(code),
         };
-        if journal.state == OperationState::FailedBeforeWrite {
+        if matches!(
+            journal.state,
+            OperationState::FailedBeforeWrite | OperationState::Superseded
+        ) {
             continue;
         }
         let note_id = match intent.note_id {

@@ -348,3 +348,20 @@ fn restored_requires_a_committed_restore_receipt_and_is_terminal() {
             .is_err()
     );
 }
+
+#[test]
+fn a_journal_with_an_unknown_step_cannot_be_superseded() {
+    let f = Fixture::new();
+    let mut store = f.store();
+    let before = start(&mut store);
+    let mut unknown = before.journal.clone();
+    unknown.state = OperationState::NeedsRecovery;
+    unknown.steps[0].state = StepState::Unknown;
+    let version = store.append_journal(&unknown, Some(&before)).unwrap();
+    unknown.state = OperationState::Superseded;
+    assert_eq!(
+        store.append_journal(&unknown, Some(&version)).unwrap_err(),
+        "SUPERSEDE_REQUIRES_KNOWN_PARTIAL"
+    );
+    assert!(store.journal(unknown.id).unwrap().pending_recovery);
+}

@@ -465,6 +465,7 @@ pub enum Fault {
     None,
     /// Native refuses before any effect.
     Reject,
+    RejectPresetChange,
     /// Effect happens, response lost; ledger says verified.
     LoseAfterEffect,
     /// Request never reached the ledger; no effect.
@@ -993,6 +994,21 @@ impl ApplyPort for Anki {
         Ok(self.media_bytes.get(filename).cloned())
     }
     fn mutate(&mut self, request: &MutationRequest) -> Result<NativeStatus, PortFailure> {
+        let kinds: &[&str] = match request.effect.variant() {
+            "create_note" | "update_note" => &["plan"],
+            "store_media" => &["plan", "lab-restore-decision-v1"],
+            "restore_note" | "delete_unstudied_created_note" => &["lab-restore-decision-v1"],
+            "delete_merged_note" | "recreate_deleted_note" => &["lab-merge-decision-v1"],
+            "export_checkpoint" => &["checkpoint"],
+            "install_model" | "update_model" => &["model-install"],
+            variant => panic!("unknown effect variant: {variant}"),
+        };
+        assert!(
+            kinds.iter().any(|kind| request
+                .approval_digest
+                .starts_with(&format!("lab-jcs-v1:{kind}:"))),
+            "approval kind must authorize effect variant"
+        );
         if let Some(delay) = self.mutate_delay {
             std::thread::sleep(delay);
         }
@@ -1022,9 +1038,14 @@ impl ApplyPort for Anki {
             std::mem::replace(&mut self.fault, Fault::None)
         };
         match fault {
-            Fault::Reject => {
+            Fault::Reject | Fault::RejectPresetChange => {
                 let status = NativeStatus::FailedBeforeWrite {
-                    reason: "preflight_rejected".into(),
+                    reason: if fault == Fault::RejectPresetChange {
+                        "preflight_rejected: BRIDGE_FSRS_PRESET_CHANGE"
+                    } else {
+                        "preflight_rejected"
+                    }
+                    .into(),
                 };
                 self.ledger.insert(request.operation_id, status.clone());
                 return Ok(status);

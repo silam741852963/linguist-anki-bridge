@@ -187,7 +187,8 @@
         "failed_before_write",
         "needs_recovery",
         "compensated",
-        "restored"
+        "restored",
+        "superseded"
       ]
     },
     "Severity": {

@@ -782,6 +782,19 @@ pub(crate) fn authorize_role(
     {
         return Err("APPLY_ITEM_NOT_READY".into());
     }
+    if plan
+        .documents
+        .iter()
+        .filter(|doc| doc.id == item_id)
+        .any(|doc| {
+            doc.reviews.iter().any(|review| matches!(
+            &review.choice,
+            linguist_core::records::ReviewChoice::Duplicate { action, .. } if action == "skip"
+        ))
+        })
+    {
+        return Err("APPLY_ITEM_SKIPPED_DUPLICATE: reviewed duplicate is skipped".into());
+    }
     let group = plan
         .grammar_groups
         .iter()
@@ -831,6 +844,26 @@ pub(crate) fn superseded_safely(journal: &OperationJournal) -> bool {
             .steps
             .iter()
             .any(|step| step.state == StepState::ObservedFailure)
+}
+
+fn supersede_prior_partials(store: &mut Store, committed: Uuid) -> Result<()> {
+    let record = store.apply_operation(committed)?;
+    for prior in store.apply_operations_for_item(record.plan_id, record.item_id)? {
+        if prior.operation_id == committed || prior.created_ms > record.created_ms {
+            continue;
+        }
+        let version = match store.journal(prior.operation_id) {
+            Ok(version) => version,
+            Err(code) if code == "JOURNAL_NOT_FOUND" => continue,
+            Err(code) => return Err(code),
+        };
+        if superseded_safely(&version.journal) {
+            let mut next = version.journal.clone();
+            next.state = OperationState::Superseded;
+            store.append_journal(&next, Some(&version))?;
+        }
+    }
+    Ok(())
 }
 
 fn prior_attempts(store: &Store, plan_id: Uuid, item_id: Uuid) -> Result<()> {
@@ -2257,6 +2290,11 @@ pub(crate) fn to_unknown(
 /// shows the precondition.
 pub(crate) fn observed_failure(journal: &mut Journal, index: usize, reason: &str) -> Result<()> {
     let digest = canonical::digest("lab-apply-failure-v1", reason).ok();
+    let advice = if reason.contains("BRIDGE_FSRS_PRESET_CHANGE") {
+        "; give the source and target decks the same FSRS preset (or keep the note in its deck), then start a new attempt"
+    } else {
+        ""
+    };
     journal.advance(|j| {
         j.steps[index].state = StepState::ObservedFailure;
         j.steps[index].observed_digest = digest;
@@ -2276,7 +2314,7 @@ pub(crate) fn observed_failure(journal: &mut Journal, index: usize, reason: &str
                 "APPLY_KNOWN_PARTIAL"
             },
             format!(
-                "native refused the effect ({reason}) and read-back shows no change; earlier verified effects remain"
+                "native refused the effect ({reason}) and read-back shows no change; earlier verified effects remain{advice}"
             ),
         ));
     })
@@ -2487,6 +2525,7 @@ pub(crate) fn commit(
         }
     };
     journal.advance(|j| j.state = OperationState::Committed)?;
+    supersede_prior_partials(journal.store, journal.version.journal.id)?;
     let receipt_digest =
         canonical::digest("lab-apply-receipt-v1", &receipt).map_err(|e| e.to_string())?;
     Ok((Some(note.id), receipt_digest))
@@ -2834,8 +2873,30 @@ pub fn reconcile(
     request: &ReconcileRequest,
 ) -> Result<ReconcileOutcome> {
     store.validate_lease(lease)?;
-    let (_record, intent) = load_intent(store, request.operation_id)?;
-    let version = store.journal(request.operation_id)?;
+    let (record, intent) = load_intent(store, request.operation_id)?;
+    let mut version = store.journal(request.operation_id)?;
+    if request.apply {
+        if version.journal.state == OperationState::Committed {
+            supersede_prior_partials(store, request.operation_id)?;
+        } else if superseded_safely(&version.journal) {
+            for later in store.apply_operations_for_item(record.plan_id, record.item_id)? {
+                if later.operation_id == record.operation_id || later.created_ms < record.created_ms
+                {
+                    continue;
+                }
+                let later_version = match store.journal(later.operation_id) {
+                    Ok(version) => version,
+                    Err(code) if code == "JOURNAL_NOT_FOUND" => continue,
+                    Err(code) => return Err(code),
+                };
+                if later_version.journal.state == OperationState::Committed {
+                    supersede_prior_partials(store, later.operation_id)?;
+                    version = store.journal(request.operation_id)?;
+                    break;
+                }
+            }
+        }
+    }
     let decisions = store.binding_decisions(request.operation_id)?;
     let execution = decisions
         .last()
@@ -2844,7 +2905,10 @@ pub fn reconcile(
     let approval_digest = version.journal.approval_digest.clone();
     let terminal = matches!(
         version.journal.state,
-        OperationState::Committed | OperationState::FailedBeforeWrite | OperationState::Restored
+        OperationState::Committed
+            | OperationState::FailedBeforeWrite
+            | OperationState::Restored
+            | OperationState::Superseded
     );
     let base = |journal: &OperationJournal, steps: Vec<StepFinding>, applied, rebound| {
         let unresolved = !matches!(
@@ -2852,6 +2916,7 @@ pub fn reconcile(
             OperationState::Committed
                 | OperationState::FailedBeforeWrite
                 | OperationState::Restored
+                | OperationState::Superseded
         );
         ReconcileOutcome {
             operation_id: journal.id,
@@ -3153,6 +3218,7 @@ pub fn local_proposal(store: &Store, operation: Uuid) -> Result<LocalProposal> {
     let next_live_check = match journal.state {
         OperationState::Committed => "none_committed",
         OperationState::FailedBeforeWrite => "none_failed_before_write",
+        OperationState::Superseded => "none_superseded",
         _ if journal
             .steps
             .iter()

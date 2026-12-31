@@ -714,6 +714,7 @@ pub enum OperationState {
     NeedsRecovery,
     Compensated,
     Restored,
+    Superseded,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

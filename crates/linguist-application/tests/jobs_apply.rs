@@ -834,3 +834,42 @@ fn commit_interval_paces_mutations_and_only_the_verified_native_adapter_is_accep
         );
     }
 }
+
+#[test]
+fn leases_expiring_during_a_native_call_are_renewed_before_accounting_and_dispatch() {
+    let mut s = setup_many(2);
+    let job = create(&mut s, JobMode::Apply, &[]);
+    let db = s.root.join("state/state.sqlite3");
+    let mut port = Hooked::new(Anki::new(&s, Kind::Create));
+    port.on_mutate = Some(Box::new(move |_, _| {
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .execute("UPDATE leases SET expires_ms=0 WHERE active=1", [])
+            .unwrap();
+    }));
+    let report = run(&mut s, &mut port, job, true).unwrap();
+    assert_eq!(report.stop, StopReason::Idle);
+    assert_eq!(states(&s, job), ["committed", "committed"]);
+    assert_eq!(port.inner.main_mutations, 2);
+    s.store.validate_lease(&s.token).unwrap();
+}
+
+#[test]
+fn native_calls_longer_than_the_writer_lease_still_commit_both_items() {
+    let mut s = setup_many(2);
+    let job = create(
+        &mut s,
+        JobMode::Apply,
+        &[
+            ("jobs.lease_seconds", serde_json::json!(10)),
+            ("jobs.heartbeat_seconds", serde_json::json!(1)),
+        ],
+    );
+    let mut port = Anki::new(&s, Kind::Create);
+    port.mutate_delay = Some(Duration::from_millis(10_500));
+    let report = run(&mut s, &mut port, job, true).unwrap();
+    assert_eq!(report.stop, StopReason::Idle);
+    assert_eq!(states(&s, job), ["committed", "committed"]);
+    assert_eq!(port.main_mutations, 2);
+    s.store.validate_lease(&s.token).unwrap();
+}

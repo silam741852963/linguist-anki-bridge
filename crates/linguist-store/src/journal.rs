@@ -21,7 +21,10 @@ pub struct JournalVersion {
     pub journal: OperationJournal,
 }
 fn pending(j: &OperationJournal) -> bool {
-    if matches!(j.state, O::Committed | O::FailedBeforeWrite | O::Restored) {
+    if matches!(
+        j.state,
+        O::Committed | O::FailedBeforeWrite | O::Restored | O::Superseded
+    ) {
         return false;
     }
     matches!(j.state, O::Mutating | O::Verifying | O::NeedsRecovery)
@@ -80,6 +83,13 @@ fn validate(j: &OperationJournal) -> Result<()> {
     {
         return Err("RESTORE_REQUIRES_RECONCILED_STEPS".into());
     }
+    if j.state == O::Superseded
+        && (!j.steps.iter().all(|s| {
+            s.state == S::ObservedFailure || (s.state == S::Verified && s.action == "store_media")
+        }) || !j.steps.iter().any(|s| s.state == S::ObservedFailure))
+    {
+        return Err("SUPERSEDE_REQUIRES_KNOWN_PARTIAL".into());
+    }
     // Commit requires every recorded effect to be verified against its expected post-state.
     if j.state == O::Committed
         && (j.steps.is_empty() || j.steps.iter().any(|s| s.state != S::Verified))
@@ -128,18 +138,21 @@ fn transition(old: &OperationJournal, new: &OperationJournal) -> Result<()> {
             ) | (O::Verifying, O::NeedsRecovery | O::Committed)
                 | (
                     O::NeedsRecovery,
-                    O::Mutating | O::Verifying | O::FailedBeforeWrite
+                    O::Mutating | O::Verifying | O::FailedBeforeWrite | O::Superseded
                 )
                 // Only a verified restore finalizes a committed or known-partial
                 // operation; the store checks its receipt.
                 | (O::Committed | O::NeedsRecovery, O::Restored)
         );
+    if new.state == O::Superseded && old.steps != new.steps {
+        return Err("SUPERSEDE_REQUIRES_UNCHANGED_STEPS".into());
+    }
     let finalizing = new.state == O::Restored && old.state != O::Restored;
     if !allowed
         || (!finalizing
             && matches!(
                 old.state,
-                O::FailedBeforeWrite | O::Committed | O::Compensated | O::Restored
+                O::FailedBeforeWrite | O::Committed | O::Compensated | O::Restored | O::Superseded
             ))
     {
         return Err("INVALID_OPERATION_TRANSITION".into());

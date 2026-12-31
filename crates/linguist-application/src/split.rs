@@ -213,7 +213,7 @@ fn unit_state(store: &Store, operation: Uuid) -> Result<Unit> {
         Ok(version) => Ok(match version.journal.state {
             OperationState::Committed => Unit::Verified,
             OperationState::Restored => Unit::Restored,
-            OperationState::FailedBeforeWrite => Unit::Retry,
+            OperationState::FailedBeforeWrite | OperationState::Superseded => Unit::Retry,
             _ if apply::superseded_safely(&version.journal) => Unit::Retry,
             _ => Unit::Unresolved,
         }),
@@ -341,6 +341,7 @@ pub fn status(store: &Store, execution: Uuid) -> Result<SplitOutcome> {
             (None, _) => "not_started",
             (_, Some(OperationState::Committed)) => "verified",
             (_, Some(OperationState::Restored)) => "restored",
+            (_, Some(OperationState::Superseded)) => "superseded",
             (_, Some(OperationState::FailedBeforeWrite)) => "failed_before_write",
             (Some(j), _) if apply::superseded_safely(j) => "failed_before_write",
             (_, Some(OperationState::NeedsRecovery)) => "needs_recovery",

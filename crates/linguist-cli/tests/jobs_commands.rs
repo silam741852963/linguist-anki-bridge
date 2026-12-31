@@ -355,3 +355,106 @@ fn prepare_jobs_refuse_apply_and_classify_retries_without_running() {
     let out = cli(&f).args(["jobs", "run", &job]).output().unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("JOB_TOMBSTONED"));
 }
+
+#[test]
+fn a_published_prepare_job_with_failed_items_can_be_deleted_as_completed() {
+    use linguist_store::{lease::Resource, preparation::PreparationStage};
+    let f = fixture();
+    let created = cli(&f)
+        .args([
+            "--purpose",
+            "japanese_vocab",
+            "jobs",
+            "create",
+            "--note-id",
+            "123",
+            "--note-id",
+            "124",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let job = json(&created.stdout)["job_id"].as_str().unwrap().to_owned();
+    let id = Uuid::parse_str(&job).unwrap();
+    let mut store = Store::open_existing(&f.0.join("state")).unwrap();
+    let definition = store.preparation_job(id).unwrap();
+    let items = &definition.job.item_ids;
+    let mut head = None;
+    let hash = store.publish_asset(b"retained originals", 1000).unwrap();
+    for (index, item) in items.iter().enumerate() {
+        let started = store
+            .append_preparation_event(id, *item, 1, PreparationStage::Started, head.as_deref())
+            .unwrap();
+        let stage = if index == 0 {
+            let mut doc = LearningDocument::from_json(include_bytes!(
+                "../../../contracts/v2/fixtures/vocabulary.json"
+            ))
+            .unwrap();
+            let source = Uuid::new_v4();
+            doc.sources = vec![SourceRecord {
+                id: source,
+                kind: "anki_read_capture_v2".into(),
+                location: "anki_note:123".into(),
+                digest: hash.clone(),
+                text: None,
+                fields: BTreeMap::new(),
+                model_manifest: "original".into(),
+                template_manifest: None,
+                captured_at_unix_seconds: None,
+                tags: vec![],
+                cards: vec![],
+                media_refs: vec![],
+            }];
+            doc.archives = vec![SourceArchive {
+                id: Uuid::new_v4(),
+                source_id: source,
+                digest: hash.clone(),
+                original_text: None,
+                original_fields: BTreeMap::new(),
+                asset_digests: vec![hash.clone()],
+            }];
+            PreparationStage::Captured {
+                document: Box::new(doc),
+            }
+        } else {
+            PreparationStage::Failed {
+                code: "SOURCE_READ_UNAVAILABLE".into(),
+                retry_eligible: true,
+                detail: None,
+            }
+        };
+        head = Some(
+            store
+                .append_preparation_event(id, *item, 1, stage, Some(&started.digest))
+                .unwrap()
+                .digest,
+        );
+    }
+    // Publication uses the existing capture evidence, without reading Anki.
+    let lease = store.acquire_lease(&Resource::JobWorker(id), 60).unwrap();
+    store
+        .publish_preparation_plan_skipping_failed(id, head.as_deref(), &lease)
+        .unwrap()
+        .unwrap();
+    store.release_lease(&lease).unwrap();
+    drop(store);
+    let preview = cli(&f).args(["jobs", "delete", &job]).output().unwrap();
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+    let preview = json(&preview.stdout);
+    assert_eq!(
+        preview["delete"]["tombstone"]["final_state"], "completed",
+        "{preview}"
+    );
+    assert_eq!(
+        preview["delete"]["tombstone"]["summary"]["failed"], 1,
+        "{preview}"
+    );
+}

@@ -317,3 +317,31 @@ fn a_render_that_drops_media_references_is_written() {
         "{written:?}"
     );
 }
+
+#[test]
+#[should_panic(expected = "approval kind must authorize effect variant")]
+fn restoring_a_note_with_a_plan_approval_is_refused_by_the_fake() {
+    let s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    let effect = Effect::RestoreNote(linguist_application::apply::RestoreNote {
+        note_id: 10,
+        expected_pre_digest: "before".into(),
+        migration: None,
+        fields: BTreeMap::new(),
+        tags: vec![],
+        card_decks: vec![],
+        removed_card_ids: vec![],
+    });
+    let _ = anki.mutate(&MutationRequest {
+        operation_id: Uuid::new_v4(),
+        parent_operation_id: Uuid::new_v4(),
+        approval_digest: s.digest.into(),
+        binding: anki.binding.clone(),
+        owner: OwnerToken {
+            token: Uuid::new_v4(),
+            fence: 1,
+        },
+        payload_digest: effect.payload_digest().unwrap(),
+        effect,
+    });
+}

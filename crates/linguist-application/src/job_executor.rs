@@ -393,6 +393,7 @@ struct Worker<'a> {
 
 impl Worker<'_> {
     fn append(&mut self, stage: ApplyJobStage) -> Result<ApplyJobReceipt> {
+        self.renew()?;
         self.store
             .append_apply_job_event(self.job, stage, &self.lease)
     }
@@ -731,6 +732,7 @@ fn drive_items(
                 }
             }
         };
+        worker.renew_with(writer)?;
         // Operation IDs that never got an intent are not reported as operations.
         let operation = operation.filter(|op| worker.store.apply_operation(*op).is_ok());
         worker.append(ApplyJobStage::Finished {
@@ -874,6 +876,11 @@ fn account(
         };
         let (outcome, code, retry) = match state {
             OperationState::Committed => (ItemOutcome::Committed, None, RetryClass::None),
+            OperationState::Superseded => (
+                ItemOutcome::Committed,
+                Some("APPLY_OPERATION_SUPERSEDED".into()),
+                RetryClass::None,
+            ),
             OperationState::Restored | OperationState::Compensated => (
                 ItemOutcome::Committed,
                 Some("APPLY_OPERATION_RESTORED".into()),
@@ -895,6 +902,7 @@ fn account(
         report.code = code;
         report.retry = retry;
     }
+    worker.renew_with(writer)?;
     let unchanged = item.state == "needs_recovery" && report.outcome == ItemOutcome::NeedsRecovery;
     if !unchanged {
         worker.append(ApplyJobStage::Finished {
@@ -915,6 +923,7 @@ fn terminal(state: OperationState) -> bool {
         OperationState::Committed
             | OperationState::FailedBeforeWrite
             | OperationState::Restored
+            | OperationState::Superseded
             | OperationState::Compensated
     )
 }
@@ -1312,10 +1321,9 @@ pub fn delete(store: &mut Store, job: Uuid, execute: bool, now_ms: u64) -> Resul
                 Err(code) if code == "PLAN_NOT_FOUND" => None,
                 Err(code) => return Err(code),
             };
-            let all_captured = summary.keys().all(|k| k == "captured");
             let final_state = if cancelled {
                 "cancelled"
-            } else if plan.is_some() && all_captured {
+            } else if plan.is_some() {
                 "completed"
             } else {
                 return Err("JOB_DELETE_NOT_TERMINAL: a preparation job is terminal after its draft is published or it is cancelled".into());

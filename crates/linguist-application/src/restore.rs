@@ -326,7 +326,7 @@ fn unresolved_restore(store: &Store, target: &OperationJournal) -> Result<Option
         match store.journal(record.operation_id) {
             Ok(version) => {
                 let finished = match version.journal.state {
-                    OperationState::FailedBeforeWrite => true,
+                    OperationState::FailedBeforeWrite | OperationState::Superseded => true,
                     OperationState::Committed => target.state == OperationState::Restored,
                     // Only verified media and a proven native refusal: a new
                     // restore may supersede it; the media stays.
@@ -377,6 +377,9 @@ fn plan_inner(
         }
         OperationState::FailedBeforeWrite => {
             return Err("RESTORE_NOTHING_TO_RESTORE: the operation failed before any write".into());
+        }
+        OperationState::Superseded => {
+            return Err("RESTORE_NOTHING_TO_RESTORE: the operation was superseded".into());
         }
         OperationState::Committed | OperationState::NeedsRecovery => {}
         _ => {
@@ -1644,7 +1647,9 @@ pub fn local_preview(store: &Store, snapshot_id: Uuid) -> Result<LocalRestorePre
     let mut blockers = Vec::new();
     match journal.state {
         OperationState::Restored => blockers.push("RESTORE_ALREADY_RESTORED".into()),
-        OperationState::FailedBeforeWrite => blockers.push("RESTORE_NOTHING_TO_RESTORE".into()),
+        OperationState::FailedBeforeWrite | OperationState::Superseded => {
+            blockers.push("RESTORE_NOTHING_TO_RESTORE".into())
+        }
         OperationState::Committed | OperationState::NeedsRecovery => {}
         _ => blockers.push("RESTORE_RECONCILE_FIRST".into()),
     }
