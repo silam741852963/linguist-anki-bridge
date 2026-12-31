@@ -298,7 +298,7 @@ enum SnapshotCommand {
 enum CacheCommand {
     /// Totals, reachable/protected/unreferenced bytes and retention policy.
     Status {
-        /// Only this provider cache (dictionary, kanji, image, tts).
+        /// Only this provider cache (dictionary, kanji, image, tts, ocr).
         #[arg(long)]
         provider: Option<String>,
     },

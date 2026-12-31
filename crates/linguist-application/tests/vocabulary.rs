@@ -1352,3 +1352,82 @@ fn grammar_reads_every_example_with_its_own_reviewed_audio() {
     }
     assert!(!plan.rendered[0].fields.contains_key("Audio"));
 }
+
+#[test]
+fn a_kanji_word_is_synthesized_from_the_one_agreed_reading_or_not_at_all() {
+    use std::cell::RefCell;
+    struct Dictionary(&'static [&'static str]);
+    impl DictionaryPort for Dictionary {
+        fn lookup(
+            &self,
+            query: &str,
+            target: &Language,
+        ) -> Result<linguist_dictionary::JishoPage, String> {
+            let data: Vec<_> = self
+                .0
+                .iter()
+                .enumerate()
+                .map(|(i, reading)| {
+                    json!({"slug": format!("x{i}"), "japanese": [{"word": query, "reading": reading}],
+                        "senses": [{"english_definitions": [format!("sense {i}")]}]})
+                })
+                .collect();
+            let body = json!({"meta": {"status": 200}, "data": data}).to_string();
+            linguist_dictionary::parse_jisho(query, target, body.as_bytes(), 4096, 10)
+                .map_err(|e| e.to_string())
+        }
+    }
+    #[derive(Default)]
+    struct Heard(RefCell<Vec<String>>);
+    impl SpeechPort for Heard {
+        fn synthesize(&self, text: &str, _: &Language) -> Result<Synthesis, String> {
+            self.0.borrow_mut().push(text.into());
+            Err("SPEECH_PROCESS_TIMEOUT".into())
+        }
+    }
+    let f = Fixture::new();
+    let mut settings = f.settings.clone();
+    settings
+        .values
+        .insert("dictionary.provider".into(), json!("jisho"));
+    settings.values.insert("kanji.enabled".into(), json!(false));
+    settings
+        .values
+        .insert("images.provider".into(), json!("disabled"));
+    let run = |expression: &str, readings: &'static [&'static str]| {
+        let heard = Heard::default();
+        let bytes = json!({"schema_version":2,"kind":"vocabulary","target_language":"ja",
+            "explanation_language":"en","requested_tasks":["comprehension"],
+            "body":{"expression": expression}})
+        .to_string();
+        let result = prepare_with_providers(
+            bytes.as_bytes(),
+            Kind::Vocabulary,
+            &settings,
+            &f.environment,
+            Providers {
+                dictionary: Some(&Dictionary(readings)),
+                speech: Some(&heard),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        (heard.0.into_inner(), result)
+    };
+
+    let (heard, _) = run("食べる", &["たべる", "たべる"]);
+    assert_eq!(heard, ["たべる"]);
+
+    let (heard, result) = run("一日", &["いちにち", "ついたち"]);
+    assert!(heard.is_empty(), "{heard:?}");
+    let plan = f.store().revision(result.plan_id, 1).unwrap();
+    assert!(plan.documents[0].media.is_empty());
+    assert!(
+        plan.documents[0]
+            .issues
+            .iter()
+            .any(|i| i.code == "AUDIO_NOT_FOUND" && i.message.contains("choose the sense")),
+        "{:?}",
+        plan.documents[0].issues
+    );
+}

@@ -382,13 +382,8 @@ fn run_observed(
                                     code: code.into(),
                                     retry_eligible,
                                     // A catch-all code keeps what it caught.
-                                    detail: matches!(
-                                        code,
-                                        "SOURCE_CAPTURE_REVIEW_REQUIRED"
-                                            | "SOURCE_CAPTURE_TRANSIENT"
-                                            | "ENRICHMENT_FAILED"
-                                    )
-                                    .then(|| error.chars().take(500).collect()),
+                                    detail: keeps_detail(code)
+                                        .then(|| error.chars().take(500).collect()),
                                 },
                                 false,
                             )
@@ -542,6 +537,17 @@ fn enrichment_code(error: &str) -> &'static str {
     } else {
         "ENRICHMENT_FAILED"
     }
+}
+
+/// Failure codes that also record the text of the error they classify.
+fn keeps_detail(code: &str) -> bool {
+    matches!(
+        code,
+        "SOURCE_CAPTURE_REVIEW_REQUIRED"
+            | "SOURCE_CAPTURE_TRANSIENT"
+            | "ENRICHMENT_FAILED"
+            | "ENRICHMENT_PROVIDER_TRANSIENT"
+    )
 }
 
 pub fn create(
@@ -730,6 +736,13 @@ pub fn publish_skipping_failed(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn provider_failures_keep_the_providers_error_text() {
+        assert!(super::keeps_detail("ENRICHMENT_PROVIDER_TRANSIENT"));
+        assert!(super::keeps_detail("ENRICHMENT_FAILED"));
+        assert!(!super::keeps_detail("SOURCE_READ_TIMEOUT"));
+    }
+
     #[test]
     fn non_default_pause_poll_controls_idle_durable_pause_observation() {
         use super::{IdlePoll, run_observed};

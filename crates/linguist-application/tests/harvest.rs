@@ -217,3 +217,47 @@ fn a_word_with_a_card_in_another_deck_is_known() {
         "毎朝 has a card in another deck: {ranked:?}"
     );
 }
+
+/// A deck note holding only a word and one example field.
+fn note(note_id: i64, expression: &str, example: &str) -> DeckNote {
+    DeckNote {
+        note_id,
+        expression: expression.into(),
+        fields: vec![("Example".into(), example.into())],
+    }
+}
+
+const CHILD: &str = "<entry><k_ele><keb>子供</keb></k_ele><k_ele><keb>子ども</keb></k_ele><r_ele><reb>こども</reb></r_ele></entry>";
+
+#[test]
+fn another_written_form_of_a_deck_word_is_known_but_a_homophone_is_not() {
+    let mut s = setup_with(Kind::Update, |_| {});
+    let jmdict = linguist_text::jmdict::Jmdict::parse(&format!(
+        "{CHILD}<entry><k_ele><keb>掛ける</keb></k_ele><r_ele><reb>かける</reb></r_ele></entry><entry><k_ele><keb>欠ける</keb></k_ele><r_ele><reb>かける</reb></r_ele></entry>"
+    ));
+    let notes = [
+        note(30, "子供", "子どもが遊ぶ。"),
+        note(31, "掛ける", "月が欠ける。"),
+    ];
+    scan(&mut s.store, &request(&notes, Some(&jmdict))).unwrap();
+    let ranked = rank(&s.store, "japanese_vocab").unwrap();
+    let bases: Vec<&str> = ranked.iter().map(|r| r.base.as_str()).collect();
+    assert!(!bases.contains(&"子ども"), "{bases:?}");
+    assert!(bases.contains(&"欠ける"), "{bases:?}");
+}
+
+#[test]
+fn a_queued_word_is_added_when_its_note_uses_another_written_form() {
+    let mut s = setup_with(Kind::Update, |_| {});
+    let jmdict = linguist_text::jmdict::Jmdict::parse(CHILD);
+    let mut notes = vec![note(30, "遊ぶ", "子供が遊ぶ。")];
+    scan(&mut s.store, &request(&notes, Some(&jmdict))).unwrap();
+    let queued = s
+        .store
+        .harvest_set_status("japanese_vocab", &["子供".into()], "queued", 2)
+        .unwrap();
+    assert_eq!(queued.len(), 1);
+    notes.push(note(31, "子ども", ""));
+    let after = scan(&mut s.store, &request(&notes, Some(&jmdict))).unwrap();
+    assert_eq!(after.became_added, 1, "{after:?}");
+}

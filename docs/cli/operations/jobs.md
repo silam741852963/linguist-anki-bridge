@@ -146,7 +146,8 @@ enrichment failure is `ENRICHMENT_FAILED`; another capture failure from a
 dependency that was away a moment (a timeout, an unavailable, busy or locked
 service or store, a rate or usage limit, HTTP 5xx) is retryable
 `SOURCE_CAPTURE_TRANSIENT`, and the rest `SOURCE_CAPTURE_REVIEW_REQUIRED`. These
-catch-all failures keep the error they classify (`error_detail` in `jobs items`
+catch-all failures, and `ENRICHMENT_FAILED` and `ENRICHMENT_PROVIDER_TRANSIENT`,
+keep the error they classify (`error_detail` in `jobs items`
 and `jobs publish --skip-failed`, and in a campaign's `PREPARE_FAILED` deferral).
 Non-retryable failures need review and halt the
 run; `jobs retry` refuses them with `JOB_RETRY_REQUIRES_REVIEW`. A job's plan

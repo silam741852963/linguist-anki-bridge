@@ -69,6 +69,22 @@ impl Known {
     }
 }
 
+/// True when one of `forms` is known, directly or as another written form of
+/// the same JMdict entry (子ども for a 子供 card). Readings are never followed,
+/// so homophones stay apart.
+fn is_known<S: AsRef<str>>(forms: &[S], known: &Known, jmdict: Option<&Jmdict>) -> bool {
+    forms.iter().any(|form| {
+        let form = form.as_ref();
+        known.contains(form)
+            || jmdict.is_some_and(|d| {
+                d.lookup(form).into_iter().any(|entry| {
+                    entry.forms.iter().any(|f| f == form)
+                        && entry.forms.iter().any(|f| known.contains(f))
+                })
+            })
+    })
+}
+
 /// Every form a vocabulary document names its word by.
 fn document_words(doc: &LearningDocument, known: &mut Known) {
     if let LearningContent::Vocabulary(v) = &doc.content {
@@ -344,7 +360,7 @@ pub fn scan(store: &mut Store, request: &ScanRequest) -> Result<ScanSummary> {
             let words = words_of(language, sentence, &known, request.jmdict, &irregular)?;
             let unknown: Vec<&linguist_text::Word> = words
                 .iter()
-                .filter(|w| !w.forms.iter().any(|f| known.contains(f)))
+                .filter(|w| !is_known(&w.forms, &known, request.jmdict))
                 .collect();
             let bases: BTreeSet<&str> = unknown.iter().map(|w| w.base.as_str()).collect();
             for word in &unknown {
@@ -409,7 +425,7 @@ pub fn scan(store: &mut Store, request: &ScanRequest) -> Result<ScanSummary> {
     let became: Vec<String> = store
         .harvest_candidates(purpose)?
         .into_iter()
-        .filter(|c| c.status == "queued" && known.contains(&c.base))
+        .filter(|c| c.status == "queued" && is_known(&[&c.base], &known, request.jmdict))
         .map(|c| c.base)
         .collect();
     summary.became_added = store
@@ -418,7 +434,11 @@ pub fn scan(store: &mut Store, request: &ScanRequest) -> Result<ScanSummary> {
     let now_known: Vec<String> = store
         .harvest_candidates(purpose)?
         .into_iter()
-        .filter(|c| c.status == "new" && known.contains(&c.base) && !marked.contains(&c.base))
+        .filter(|c| {
+            c.status == "new"
+                && is_known(&[&c.base], &known, request.jmdict)
+                && !marked.contains(&c.base)
+        })
         .map(|c| c.base)
         .collect();
     summary.pruned = store.harvest_forget(purpose, &now_known)? + store.harvest_prune(purpose)?;

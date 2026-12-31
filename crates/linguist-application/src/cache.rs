@@ -1,8 +1,9 @@
 //! `cache status` (OP-55) and `cache prune` (OP-56).
 //!
 //! Two areas are managed. The provider response cache under
-//! `storage.cache_dir/provider-v1` is disposable: accepted evidence is archived
-//! separately. Store assets are pruned only through the store's mark-and-sweep
+//! `storage.cache_dir/provider-v1` and the OCR result cache under
+//! `storage.cache_dir/ocr-v1` (service `ocr`) are disposable: accepted evidence
+//! is archived separately. Store assets are pruned only through the store's mark-and-sweep
 //! (reachable plans, jobs, approvals, snapshots, journals, receipts and imports
 //! are roots). Anki media, backups, resources and history are never touched.
 use linguist_config::Effective;
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const SERVICES: [&str; 4] = ["dictionary", "kanji", "image", "tts"];
+const SERVICES: [&str; 5] = ["dictionary", "kanji", "image", "tts", "ocr"];
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -74,7 +75,12 @@ fn state_root(
 
 /// Inventory one service's provider cache. Unknown files are reported, not touched.
 fn provider_entries(root: &Path, service: &str, now: u64) -> (Vec<ProviderEntry>, Vec<PathBuf>) {
-    let directory = root.join("provider-v1").join(service);
+    let ocr = service == "ocr";
+    let directory = if ocr {
+        root.join("ocr-v1")
+    } else {
+        root.join("provider-v1").join(service)
+    };
     let mut groups: BTreeMap<String, Vec<(PathBuf, std::fs::Metadata)>> = BTreeMap::new();
     let mut unmanaged = Vec::new();
     let Ok(entries) = std::fs::read_dir(&directory) else {
@@ -88,7 +94,10 @@ fn provider_entries(root: &Path, service: &str, now: u64) -> (Vec<ProviderEntry>
         let name = entry.file_name().to_string_lossy().into_owned();
         let key = name.split('.').next().unwrap_or_default().to_owned();
         let shaped = key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit());
-        if !meta.is_file() || meta.is_symlink() || !shaped {
+        // An OCR entry is a JSON report, its raw TSV, or a temporary of either.
+        let suffix = name.rsplit('.').next().unwrap_or_default();
+        let kind = !ocr || matches!(suffix, "json" | "tsv") || suffix.starts_with("tmp-");
+        if !meta.is_file() || meta.is_symlink() || !shaped || !kind {
             unmanaged.push(path);
             continue;
         }
@@ -110,6 +119,15 @@ fn provider_entries(root: &Path, service: &str, now: u64) -> (Vec<ProviderEntry>
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let (state, fetched_ms) = match (&parsed, std::fs::symlink_metadata(&body_path)) {
             _ if temporary => ("temporary", None),
+            // `[stored_at, result]` beside its `.tsv`.
+            (Some(entry), _)
+                if ocr
+                    && entry[0].is_u64()
+                    && entry[1].is_object()
+                    && directory.join(format!("{key}.tsv")).is_file() =>
+            {
+                ("intact", entry[0].as_u64().map(|s| s.saturating_mul(1000)))
+            }
             (Some(entry), Ok(body))
                 if entry["schema"] == "linguist-provider-cache-v1"
                     && entry["bytes"].as_u64() == Some(body.len()) =>
