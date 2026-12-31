@@ -46,7 +46,7 @@
       "path": "implementation/wp-03.md",
       "heading": "## WP-03 \u2014 native bridge and safety gate",
       "title": "WP-03 \u2014 native bridge and safety gate",
-      "words": 300,
+      "words": 323,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -240,7 +240,7 @@
       "path": "implementation/wp-17.md",
       "heading": "## WP-17 \u2014 native write transport and real-Anki release evidence",
       "title": "WP-17 \u2014 native write transport and real-Anki release evidence",
-      "words": 1822,
+      "words": 1948,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -260,7 +260,7 @@
       "path": "implementation/wp-19.md",
       "heading": "## WP-19 \u2014 vocabulary card redesign (Linguist Vocabulary v3) and certified generation",
       "title": "WP-19 \u2014 vocabulary card redesign (Linguist Vocabulary v3) and certified generation",
-      "words": 1626,
+      "words": 1739,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -270,7 +270,7 @@
       "path": "implementation/wp-20.md",
       "heading": "## WP-20 \u2014 revamp the blue- and purple-flagged cards for the user's review",
       "title": "WP-20 \u2014 revamp the blue- and purple-flagged cards for the user's review",
-      "words": 3582,
+      "words": 3779,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -280,7 +280,7 @@
       "path": "implementation/wp-21.md",
       "heading": "## WP-21 \u2014 batch processing (prepare \u2192 review \u2192 apply jobs)",
       "title": "WP-21 \u2014 batch processing (prepare \u2192 review \u2192 apply jobs)",
-      "words": 2591,
+      "words": 2712,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -290,7 +290,7 @@
       "path": "implementation/wp-22.md",
       "heading": "## WP-22 \u2014 grammar add and revamp, end to end on the user's data",
       "title": "WP-22 \u2014 grammar add and revamp, end to end on the user's data",
-      "words": 2154,
+      "words": 2215,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -300,7 +300,7 @@
       "path": "implementation/wp-23.md",
       "heading": "## WP-23 \u2014 grammar v4 card and split units that keep the source's schedule",
       "title": "WP-23 \u2014 grammar v4 card and split units that keep the source's schedule",
-      "words": 1677,
+      "words": 1779,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -310,7 +310,7 @@
       "path": "implementation/wp-24.md",
       "heading": "## WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
       "title": "WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
-      "words": 5521,
+      "words": 5633,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -322,7 +322,7 @@
       "path": "implementation/wp-25.md",
       "heading": "## WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
       "title": "WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
-      "words": 2773,
+      "words": 2866,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -334,7 +334,7 @@
       "path": "implementation/wp-26.md",
       "heading": "## WP-26 \u2014 offline writing drills: tap, arrange and type, graded on the phone without an LLM",
       "title": "WP-26 \u2014 offline writing drills: tap, arrange and type, graded on the phone without an LLM",
-      "words": 2044,
+      "words": 2074,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -344,7 +344,7 @@
       "path": "implementation/wp-27.md",
       "heading": "## WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
       "title": "WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
-      "words": 4739,
+      "words": 4885,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -356,7 +356,7 @@
       "path": "implementation/wp-28.md",
       "heading": "## WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
       "title": "WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
-      "words": 2007,
+      "words": 2040,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -1238,7 +1238,7 @@
       "path": "operations/plans.md",
       "heading": "## OP-25 \u2014 `plans list`",
       "title": "OP-25 \u2014 `plans list`",
-      "words": 81,
+      "words": 123,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -1340,7 +1340,7 @@
       "path": "operations/preparation.md",
       "heading": "## OP-21 \u2014 `vocab add`",
       "title": "OP-21 \u2014 `vocab add`",
-      "words": 775,
+      "words": 794,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md",
@@ -1525,7 +1525,7 @@
       "path": "recovery/models.md",
       "heading": "## ALG-MODEL \u2014 model installation/change",
       "title": "ALG-MODEL \u2014 model installation/change",
-      "words": 145,
+      "words": 246,
       "requires": [
         "contracts/invariants.md",
         "recovery/README.md",

@@ -152,6 +152,40 @@ fn every_command_and_argument_has_help_text() {
 }
 
 #[test]
+fn unrendered_legacy_prompt_flags_are_hidden_from_add_help_but_still_accepted() {
+    let home = Home::new("legacy-flags");
+    for kind in ["vocab", "grammar"] {
+        let help = home.cli().args([kind, "add", "--help"]).output().unwrap();
+        let help = String::from_utf8(help.stdout).unwrap();
+        assert!(help.contains("--expression") || help.contains("--pattern"));
+        assert!(!help.contains("--production-prompt"), "{help}");
+        assert!(!help.contains("--spelling-prompt"), "{help}");
+    }
+    let add = home
+        .cli()
+        .args(AUTHORED)
+        .args([
+            "vocab",
+            "add",
+            "--expression",
+            "犬",
+            "--meaning",
+            "dog",
+            "--sense-key",
+            "dog",
+            "--target-language",
+            "ja",
+            "--production-prompt",
+            "Say dog",
+            "--spelling-prompt",
+            "Write dog",
+        ])
+        .output()
+        .unwrap();
+    assert!(add.status.success(), "{add:?}");
+}
+
+#[test]
 fn fresh_home_setup_and_offline_authored_preparation() {
     let home = Home::new("fresh");
     // Help, version and completions need no configuration or state.
@@ -570,6 +604,14 @@ fn interrupt(signal: i32, expected: i32) {
         error["error"].as_str().unwrap().starts_with("INTERRUPTED"),
         "{error}"
     );
+    assert!(
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("already sent to Anki may still complete"),
+        "{error}"
+    );
+    assert!(!error["error"].as_str().unwrap().contains("discarded"));
     assert!(error["next"].as_str().unwrap().contains("recover inspect"));
     // The committed plan is intact and state reopens normally.
     let list = home

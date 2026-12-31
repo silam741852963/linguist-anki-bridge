@@ -557,6 +557,45 @@ impl Store {
         }
         Ok(assets)
     }
+    /// The latest revision of each plan after the `after` plan ID, by plan ID,
+    /// with the cursor for the next page when more plans remain.
+    pub fn plan_page(
+        &self,
+        after: Option<uuid::Uuid>,
+        limit: u32,
+    ) -> Result<(Vec<RevisionSummary>, Option<uuid::Uuid>)> {
+        if !(1..=10000).contains(&limit) {
+            return Err("INVALID_PAGE_LIMIT".into());
+        }
+        // SQLite takes `digest` from the row that holds MAX(revision).
+        let mut statement = self
+            .connection
+            .prepare("SELECT id,MAX(revision),digest FROM revisions WHERE id>?1 GROUP BY id ORDER BY id LIMIT ?2")
+            .map_err(sql)?;
+        let rows = statement
+            .query_map(
+                params![
+                    after.map(|id| id.to_string()).unwrap_or_default(),
+                    limit + 1
+                ],
+                |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(sql)?;
+        let mut plans = rows
+            .map(|r| {
+                let (id, revision, digest) = r.map_err(sql)?;
+                Ok(RevisionSummary {
+                    id: uuid::Uuid::parse_str(&id).map_err(|_| "STORE_CORRUPT_ID")?,
+                    revision,
+                    digest,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let has_more = plans.len() > limit as usize;
+        plans.truncate(limit as usize);
+        let next = plans.last().filter(|_| has_more).map(|p| p.id);
+        Ok((plans, next))
+    }
     pub fn list_revisions(&self, limit: u32) -> Result<Vec<RevisionSummary>> {
         if !(1..=10000).contains(&limit) {
             return Err("INVALID_PAGE_LIMIT".into());

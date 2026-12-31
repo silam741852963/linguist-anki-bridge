@@ -1977,6 +1977,88 @@ fn config_init_prevalidates_and_reports_purpose_setup_without_installing() {
     std::fs::remove_dir_all(root).unwrap();
 }
 #[test]
+fn filtered_plan_listing_pages_by_plan_and_visits_each_latest_revision_once() {
+    let root = std::env::temp_dir().join(format!("lab-cli-plan-page-{}", uuid::Uuid::new_v4()));
+    let state = root.join("state");
+    let base = [
+        "--set".to_owned(),
+        format!("storage.state_dir={}", state.display()),
+        "--set".to_owned(),
+        "llm.enabled=false".to_owned(),
+        "--set".to_owned(),
+        "dictionary.provider=authored".to_owned(),
+        "--set".to_owned(),
+        "images.search_when_missing=false".to_owned(),
+        "--set".to_owned(),
+        "kanji.enabled=false".to_owned(),
+    ];
+    let run = |args: &[&str]| -> serde_json::Value {
+        let out = cli().args(&base).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let mut expected = std::collections::BTreeMap::new();
+    for word in ["犬", "猫"] {
+        let added = run(&[
+            "vocab",
+            "add",
+            "--expression",
+            word,
+            "--meaning",
+            "animal",
+            "--sense-key",
+            "animal",
+            "--reading",
+            "いぬ",
+            "--target-language",
+            "ja",
+        ]);
+        let plan: uuid::Uuid = added["plan_id"].as_str().unwrap().parse().unwrap();
+        let mut store = linguist_store::Store::open_existing(&state).unwrap();
+        let first = store.revision(plan, 1).unwrap();
+        let mut second = first.clone();
+        second.revision = 2;
+        second.parent_digest = Some(first.approval_digest().unwrap());
+        store.publish_revision(&second).unwrap();
+        expected.insert(plan.to_string(), 2);
+    }
+    let status = run(&["plans", "list", "--status", "ready"]);
+    let status = if status["plans"].as_array().unwrap().is_empty() {
+        "needs_review"
+    } else {
+        "ready"
+    };
+    let mut seen = Vec::new();
+    let mut after: Option<String> = None;
+    for _ in 0..4 {
+        let mut args = vec!["plans", "list", "--status", status, "--limit", "1"];
+        if let Some(after) = &after {
+            args.extend(["--after", after]);
+        }
+        let page = run(&args);
+        for plan in page["plans"].as_array().unwrap() {
+            seen.push((
+                plan["plan_id"].as_str().unwrap().to_owned(),
+                plan["revision"].as_u64().unwrap(),
+            ));
+        }
+        after = page["next_cursor"].as_str().map(str::to_owned);
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen, expected.into_iter().collect::<Vec<_>>());
+    let unfiltered = cli()
+        .args(&base)
+        .args(["plans", "list", "--after"])
+        .arg(uuid::Uuid::new_v4().to_string())
+        .output()
+        .unwrap();
+    assert!(!unfiltered.status.success(), "{unfiltered:?}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn recovery_inspection_never_initializes_state_or_connects_when_no_journals_exist() {
     let root =
         std::env::temp_dir().join(format!("lab-recovery-read-test-{}", uuid::Uuid::new_v4()));

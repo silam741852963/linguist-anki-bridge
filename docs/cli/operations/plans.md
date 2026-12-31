@@ -13,7 +13,7 @@ Effects: Local read.
 
 Result/failure: Plan summaries. The shared wrapper supplies typed errors and leaves durable evidence for any started effect.
 
-Current filters: `plans list --status ready|needs_review|invalid` and `--workflow vocab_add|vocab_revamp|grammar_add|grammar_revamp|mixed` revalidate the latest revision of each plan within `--limit` revision rows and return payload-free summaries (status, workflow, item and issue counts, digest). Without filters the revision index is returned unchanged.
+Current filters: `plans list --status ready|needs_review|invalid` and `--workflow vocab_add|vocab_revamp|grammar_add|grammar_revamp|mixed` revalidate the latest revision of up to `--limit` plans, in plan ID order, and return payload-free summaries (status, workflow, item and issue counts, digest). `next_cursor` is the last plan scanned, matching or not; pass it to `--after` for the next page. A page may therefore hold no plans and still have a cursor. It is null on the last page. Without filters the revision index is returned unchanged and `--after` is rejected.
 
 ## OP-26 — `plans show PLAN`
 
