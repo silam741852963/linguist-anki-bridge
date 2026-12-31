@@ -976,6 +976,28 @@ impl Context<'_> {
                 ));
             }
         }
+        // A requeued note whose word was rewritten into several (意志/意思,
+        // 母/お母さん) is a split candidate now, though selection did not
+        // flag it (WP-24 4014, 4017: drafted whole and every example dropped).
+        for d in self.plan_show(&data, false)?["documents"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let language = d["target_language"]
+                .as_str()
+                .and_then(|l| l.split('-').next())
+                .unwrap_or_default();
+            let word = d["content"]["body"]["expression"].as_str().unwrap_or_default();
+            if d["content"]["kind"] == "vocabulary"
+                && crate::campaign::select::split_candidate(language, word)
+                && let Some(note) = self.note_of(&data, d["id"].as_str().unwrap_or_default())
+                && !data.split_candidates.contains(&note)
+                && !data.settled.contains(&note)
+            {
+                data.split_candidates.push(note);
+            }
+        }
         // A vocabulary note that ran out of drafts with no example at all is
         // no card to keep (WP-24 2578 兆, 2537 治る: every draft came back
         // with placeholder examples and the note reached ready with none):

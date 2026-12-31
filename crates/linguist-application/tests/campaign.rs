@@ -141,6 +141,8 @@ struct World {
     spent: BTreeSet<String>,
     /// Notes whose document has an empty example list.
     bare: BTreeSet<String>,
+    /// Notes whose document's expression is this word (none otherwise).
+    words: BTreeMap<String, String>,
     read_retries: u32,
     /// Retries the prepare job's attempt budget still allows (None: any).
     retry_budget: Option<u32>,
@@ -246,7 +248,7 @@ impl FakeCli {
                     "issues": if w.outage.get(n).is_some_and(|left| *left > 0) { json!([{"code": "AUDIO_SYNTHESIS_FAILED", "message": "VOICEVOX_UNAVAILABLE: engine down; no audio candidate was staged. Audio is optional."}]) }
                         else if let Some((left, error)) = w.dictionary_outage.get(n).filter(|(left, _)| *left > 0) { let _ = left; json!([{"code": "DICTIONARY_ENTRY_GENERATION_FAILED", "message": format!("DICTIONARY_ENTRY_FAILED: codex: {error}; author the meaning instead.")}]) }
                         else { json!([]) },
-                    "content": {"kind": "vocabulary", "body": {"examples": if w.bare.contains(n) { json!([]) } else { json!([{"sentence": "s"}]) }, "meaning": if w.dictionary_outage.get(n).is_some_and(|(left, _)| *left > 0) || w.unlooked.contains(n) { "" } else { "meaning" },
+                    "target_language": "ja", "content": {"kind": "vocabulary", "body": {"expression": w.words.get(n).cloned().unwrap_or_default(), "examples": if w.bare.contains(n) { json!([]) } else { json!([{"sentence": "s"}]) }, "meaning": if w.dictionary_outage.get(n).is_some_and(|(left, _)| *left > 0) || w.unlooked.contains(n) { "" } else { "meaning" },
                         "dictionary": if w.unlooked.contains(n) { json!([]) } else { json!([{"sense": "x"}]) }}},
                     "media": [],
                     "sources": if w.unlooked.contains(n) { json!([{"kind": "vocabulary_split_request_v1", "location": "local_split_request"}]) } else { json!([{"location": format!("anki_note:{n}")}]) },
@@ -1474,6 +1476,43 @@ fn a_note_that_ran_out_of_drafts_without_an_example_is_deferred() {
         !data.settled.iter().any(|n| n == "101"),
         "{:?}",
         data.settled
+    );
+}
+
+#[test]
+fn a_note_whose_word_became_several_is_split_not_deferred() {
+    // WP-24 4014, 4017: 意志．意思 rewritten to 意志/意思 after selection was
+    // drafted whole, every example dropped, and the note deferred again.
+    let root = std::env::temp_dir().join(format!("lab-campaign-resplit-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    cli.world.lock().unwrap().bare.insert("101".into());
+    cli.world
+        .lock()
+        .unwrap()
+        .words
+        .insert("101".into(), "意志/意思".into());
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..3 {
+        ctx.tick(600).unwrap();
+    }
+    let record = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, 1)
+        .unwrap();
+    let data = BatchData::from_value(&record.data).unwrap();
+    assert!(!data.deferred.contains_key("101"), "{:?}", data.deferred);
+    assert!(data.split_candidates.contains(&"101".to_owned()));
+    assert!(
+        data.needs["101"].iter().any(|n| n.starts_with("SPLIT_CANDIDATE")),
+        "{:?}",
+        data.needs
     );
 }
 

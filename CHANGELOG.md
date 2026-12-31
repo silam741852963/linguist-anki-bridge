@@ -4,6 +4,8 @@
 
 Faster campaigns.
 
+- Review: a one-kana word (the particles が, と) counts as used by a sentence holding it, and a large-number unit (万, 億, 兆, 京) written right after its number (一兆円, 5兆) stands alone; every example of these was dropped (WP-24 3999, 4000, 4003).
+- Campaign: a drafted note whose word now names several words (意志/意思, rewritten after selection) is asked to be split instead of being drafted whole and deferred with no examples (WP-24 4014, 4017).
 - Review: an example of a pattern written with 〜 (せっかく～～のに, 別に～～ない) counts as using it when the pattern's parts come in that order; the whole pattern never stands in a sentence, so every example was dropped (WP-24 3659, 3677).
 - Campaign requeue: a duplicate merge whose leader failed to prepare (a transient Anki error) comes back whole, its duplicates still merged into it; such merges were never requeued and six pairs (本 and 本&nbsp;, かかる, 参る, 年々, proliferation, brew) stayed on the old note type (WP-24 306-319).
 - Apply: an update removes the `lab::` tags the current render no longer derives, as WP-27 meant; the companion could only add tags, so a re-revamped note kept its old `lab::connotation::neutral` and failed its read-back (WP-24 3947). Companion 0.7.1 accepts `remove_tags` on `update_note` (only `lab::` tags, only when there is one) and checks after the write that none is left; an older companion refuses such an update before writing. Reinstall the companion to use it.

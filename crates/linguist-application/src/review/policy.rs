@@ -232,6 +232,18 @@ fn stands_alone(phrase: &str, word: &str) -> bool {
     {
         return phrase.contains(word);
     }
+    // A large-number unit is written after its number (一兆円, 5兆): that
+    // is the word, not a compound (WP-24 3999: every example of 兆 was
+    // dropped).
+    if matches!(word, "万" | "億" | "兆" | "京") {
+        let digit = |c: char| c.is_ascii_digit() || "〇一二三四五六七八九十百千０１２３４５６７８９".contains(c);
+        let chars: Vec<char> = phrase.chars().collect();
+        let unit = word.chars().next().unwrap();
+        return chars
+            .iter()
+            .enumerate()
+            .any(|(i, c)| *c == unit && i > 0 && digit(chars[i - 1]));
+    }
     // A quantity's bound ends its phrase: 十年以上取引している (402) is
     // "trade for over ten years", no compound 以上取引.
     const BOUNDS: [&str; 7] = ["以上", "以下", "以内", "未満", "以来", "程度", "前後"];
@@ -896,8 +908,12 @@ fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bo
             forms.push(spoken(form));
             forms.push(stem(&spoken(form)));
         }
-        // A single kana (た from たま) matches anything: it does not count.
-        let telling = |f: &String| f.chars().count() > 1 || f.chars().any(is_kanji);
+        // A single kana (た from たま) matches anything: it does not count,
+        // unless it is the word itself (the particles が and と: WP-24 4000,
+        // 4003, every example was dropped).
+        let telling = |f: &String| {
+            f.chars().count() > 1 || f.chars().any(is_kanji) || *f == expression
+        };
         // A pattern written with 〜 (せっかく～～のに, 別に～～ない) is used
         // when its parts come in order; the whole never stands in a sentence
         // (WP-24 3659, 3677: every example was dropped).
@@ -1710,6 +1726,31 @@ mod compound_tests {
         assert!(!english_uses("dump", "He dropped his bags."));
         // A placeholder alone is no word to look for.
         assert!(!english_uses("something", "Something happened."));
+    }
+
+    #[test]
+    fn a_number_unit_after_its_number_stands_alone() {
+        assert!(super::stands_alone("予算は一兆円を超えた。", "兆"));
+        assert!(super::stands_alone("売上は5兆円だった。", "兆"));
+        assert!(!super::stands_alone("兆候が見える。", "兆"));
+    }
+
+    #[test]
+    fn a_one_kana_word_is_used_by_a_sentence_holding_it() {
+        use super::repeats_the_word;
+        use linguist_core::{LearningContent, LearningDocument};
+        let mut document = LearningDocument::from_json(include_bytes!(
+            "../../../../contracts/v2/fixtures/vocabulary.json"
+        ))
+        .unwrap();
+        if let LearningContent::Vocabulary(v) = &mut document.content {
+            v.expression = "が".into();
+            v.reading = "が".into();
+            v.dictionary.clear();
+        }
+        let claim = |s: &str| serde_json::json!({"sentence": s, "translation": "x"}).to_string();
+        assert!(!repeats_the_word(&document, "examples", &claim("雨が降っています。")));
+        assert!(repeats_the_word(&document, "examples", &claim("雨は降っています。")));
     }
 
     #[test]
