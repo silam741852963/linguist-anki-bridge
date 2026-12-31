@@ -564,6 +564,44 @@ fn provider_cache_prunes_by_retention_and_budget_but_never_unmanaged_files() {
 }
 
 #[test]
+fn a_nondefault_cache_size_makes_a_recent_entry_a_budget_candidate() {
+    let dir = Dir::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let key = provider_entry(&dir.0, "dictionary", "large", b"", now);
+    let root = dir.0.join("cache/provider-v1/dictionary");
+    let body = root.join(format!("{key}.body"));
+    std::fs::File::options()
+        .write(true)
+        .open(&body)
+        .unwrap()
+        .set_len(65 * 1024 * 1024)
+        .unwrap();
+    let metadata = root.join(format!("{key}.json"));
+    let mut entry: Value = serde_json::from_slice(&std::fs::read(&metadata).unwrap()).unwrap();
+    entry["bytes"] = json!(65 * 1024 * 1024);
+    entry["sha256"] = json!(sha(&std::fs::read(&body).unwrap()));
+    std::fs::write(metadata, entry.to_string()).unwrap();
+
+    let default = settings(&dir.0, &[]);
+    let preview = cache::prune(&default, &env(), None, None, None, false).unwrap();
+    assert_eq!(preview["provider_cache"]["candidates"], json!([]));
+
+    let limited = settings(&dir.0, &[("cache.max_size_mb", json!(64))]);
+    let preview = cache::prune(&limited, &env(), None, None, None, false).unwrap();
+    let candidates = preview["provider_cache"]["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["key"], key);
+    assert_eq!(candidates[0]["state"], "intact");
+    assert_eq!(
+        candidates[0]["reason"],
+        "over cache.max_size_mb budget (oldest first)"
+    );
+}
+
+#[test]
 fn cache_prune_rechecks_active_readers_and_store_reachability() {
     let dir = Dir::new();
     let s = settings(&dir.0, &[("cache.unreferenced_retention_days", json!(0))]);

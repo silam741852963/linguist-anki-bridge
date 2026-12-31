@@ -1520,6 +1520,248 @@ mod tests {
         assert!(agent_schema(&two).get("oneOf").is_some());
     }
 
+    fn agent_test_request() -> (Effective, GenerationRequest) {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        let document = linguist_core::LearningDocument::from_json(include_bytes!(
+            "../../../contracts/v2/fixtures/vocabulary.json"
+        ))
+        .unwrap();
+        let request = crate::generation::build_request(&document, &settings).unwrap();
+        (settings, request)
+    }
+
+    fn fake_agent(directory: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = directory.join(name);
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\n[ \"$1\" = --version ] && exit 0\n{body}\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    const CLAUDE_TEST_REPLY: &str = r#"{"type":"result","is_error":false,"subtype":"success","structured_output":{"source":"fake-claude"}}"#;
+
+    #[test]
+    fn a_nondefault_claude_executable_returns_its_distinctive_answer() {
+        let directory = private_workdir().unwrap();
+        let script = fake_agent(
+            directory.path(),
+            "fake-claude",
+            &format!("printf '%s\n' '{CLAUDE_TEST_REPLY}'"),
+        );
+        let (mut settings, request) = agent_test_request();
+        settings
+            .values
+            .insert("llm.agents.claude_code.executable".into(), json!(script));
+        let answer = claude_code(
+            &request,
+            &settings,
+            &BTreeMap::new(),
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(answer.content, r#"{"source":"fake-claude"}"#);
+    }
+
+    #[test]
+    fn a_nondefault_claude_model_is_passed_to_the_agent() {
+        let directory = private_workdir().unwrap();
+        let recorded = directory.path().join("args.txt");
+        fake_agent(
+            directory.path(),
+            "claude",
+            &format!(
+                "printf '%s\n' \"$@\" > '{}'\nprintf '%s\n' '{CLAUDE_TEST_REPLY}'",
+                recorded.display()
+            ),
+        );
+        let (mut settings, request) = agent_test_request();
+        settings.values.insert(
+            "llm.agents.claude_code.model".into(),
+            json!("test-claude-model"),
+        );
+        let env = BTreeMap::from([("PATH".into(), directory.path().display().to_string())]);
+        claude_code(&request, &settings, &env, Duration::from_secs(5), 1 << 20)
+            .unwrap()
+            .unwrap();
+        let args = std::fs::read_to_string(recorded).unwrap();
+        assert!(
+            args.lines()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|pair| pair == ["--model", "test-claude-model"]),
+            "{args}"
+        );
+    }
+
+    #[test]
+    fn a_nondefault_codex_executable_returns_its_distinctive_answer() {
+        let directory = private_workdir().unwrap();
+        let script = fake_agent(
+            directory.path(),
+            "fake-codex",
+            r#"out=''; prev=''
+for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
+printf '%s' '{"source":"fake-codex"}' > "$out""#,
+        );
+        let (mut settings, request) = agent_test_request();
+        settings
+            .values
+            .insert("llm.agents.codex.executable".into(), json!(script));
+        let answer = codex(
+            &request,
+            &settings,
+            &BTreeMap::new(),
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(answer.content, r#"{"source":"fake-codex"}"#);
+    }
+
+    // One-request version of the HTTP fixture in tests/ollama.rs.
+    fn api_fixture() -> (String, std::thread::JoinHandle<(String, Value)>) {
+        use std::io::BufRead;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+        let worker = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let (mut stream, _) = loop {
+                match listener.accept() {
+                    Ok(stream) => break stream,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        assert!(Instant::now() < deadline);
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(e) => panic!("{e}"),
+                }
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if line.to_ascii_lowercase().starts_with("content-length:") {
+                    length = line
+                        .split_once(':')
+                        .unwrap()
+                        .1
+                        .trim()
+                        .parse::<usize>()
+                        .unwrap();
+                }
+                request.push_str(&line);
+            }
+            let mut bytes = vec![0; length];
+            reader.read_exact(&mut bytes).unwrap();
+            let body = r#"{"choices":[{"message":{"content":"{}"}}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            (request, serde_json::from_slice(&bytes).unwrap())
+        });
+        (endpoint, worker)
+    }
+
+    #[test]
+    fn a_nondefault_api_endpoint_receives_the_chat_completion_post() {
+        let (endpoint, worker) = api_fixture();
+        let (mut settings, request) = agent_test_request();
+        settings
+            .values
+            .insert("llm.api.endpoint".into(), json!(endpoint));
+        settings
+            .values
+            .insert("llm.api.model".into(), json!("fixture-model"));
+        api(
+            &request,
+            &settings,
+            &BTreeMap::new(),
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            worker
+                .join()
+                .unwrap()
+                .0
+                .starts_with("POST /v1/chat/completions HTTP/1.1\r\n")
+        );
+    }
+
+    #[test]
+    fn a_nondefault_api_model_is_sent_in_the_request_body() {
+        let (endpoint, worker) = api_fixture();
+        let (mut settings, request) = agent_test_request();
+        settings
+            .values
+            .insert("llm.api.endpoint".into(), json!(endpoint));
+        settings
+            .values
+            .insert("llm.api.model".into(), json!("test-api-model"));
+        api(
+            &request,
+            &settings,
+            &BTreeMap::new(),
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(worker.join().unwrap().1["model"], "test-api-model");
+    }
+
+    #[test]
+    fn a_nondefault_api_key_variable_supplies_the_bearer_token() {
+        let (endpoint, worker) = api_fixture();
+        let (mut settings, request) = agent_test_request();
+        settings
+            .values
+            .insert("llm.api.endpoint".into(), json!(endpoint));
+        settings
+            .values
+            .insert("llm.api.model".into(), json!("fixture-model"));
+        settings
+            .values
+            .insert("llm.api.api_key_env".into(), json!("TEST_AGENT_API_KEY"));
+        let env = BTreeMap::from([("TEST_AGENT_API_KEY".into(), "test-token".into())]);
+        api(&request, &settings, &env, Duration::from_secs(5), 1 << 20)
+            .unwrap()
+            .unwrap();
+        assert!(worker.join().unwrap().0.lines().any(|line| {
+            let Some((name, value)) = line.split_once(':') else {
+                return false;
+            };
+            name.eq_ignore_ascii_case("authorization") && value.trim() == "Bearer test-token"
+        }));
+    }
+
     #[test]
     fn codex_gets_the_configured_model_and_reasoning_effort() {
         use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
@@ -1579,6 +1821,38 @@ mod tests {
         );
         assert!(tuned.contains("-c approval_policy=\"never\""), "{tuned}");
         let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_nondefault_quota_cooldown_sets_the_persisted_expiry() {
+        use linguist_config::{ConfigFile, Registry, ResolveOptions, resolve};
+        let directory = std::env::temp_dir().join(format!("lab-cooldown-{}", uuid::Uuid::new_v4()));
+        let mut settings = resolve(
+            &Registry::builtin(),
+            &ConfigFile::default(),
+            &ResolveOptions::default(),
+        )
+        .unwrap();
+        settings.values.insert(
+            "storage.state_dir".into(),
+            json!(directory.display().to_string()),
+        );
+        settings
+            .values
+            .insert("llm.quota_cooldown_seconds".into(), json!(60));
+        let environment = BTreeMap::new();
+        let before = now();
+        cool_down(
+            Provider::Codex,
+            "You've hit your usage limit.",
+            &settings,
+            &environment,
+        );
+        let after = now();
+        let path = cooldown_path(Provider::Codex, &settings, &environment).unwrap();
+        let persisted: Cooldown = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert!((before + 60..=after + 60).contains(&persisted.until));
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

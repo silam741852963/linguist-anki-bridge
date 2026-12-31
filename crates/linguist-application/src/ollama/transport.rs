@@ -68,29 +68,68 @@ impl Client {
     /// Run inference, validate the supplement and return a complete asset-first draft.
     /// The engine verification error deliberately keeps development candidates unready.
     pub fn generate_draft(&self, document: &LearningDocument) -> Result<GeneratedDraft, String> {
-        let candidate = self.generate_candidate(document)?;
-        let mut draft = merge_ollama_response(
-            document,
-            &self.settings,
-            &candidate.request,
-            &candidate.completion.raw,
-            &candidate.evidence.identity,
-        )
-        .inspect_err(|error| {
-            crate::agents::keep_rejected(
-                crate::agents::Provider::Ollama,
+        self.generate_draft_checked(document, &|_| Ok(()))
+    }
+    /// Draft with bounded repairs: a reply that fails the schema or `check`
+    /// with a repairable code is sent back once per `llm.repair_attempts`,
+    /// with the failed check named. A repair only asks the model to finish
+    /// what the request already asked for; it adds no facts.
+    pub fn generate_draft_checked(
+        &self,
+        document: &LearningDocument,
+        check: &dyn Fn(&GeneratedDraft) -> Result<(), String>,
+    ) -> Result<GeneratedDraft, String> {
+        let limit = self.settings.values["llm.repair_attempts"]
+            .as_u64()
+            .ok_or("GENERATION_SETTING_MISSING")? as usize;
+        let mut turns: Vec<(String, String)> = Vec::new();
+        loop {
+            let request = build_request(document, &self.settings)?;
+            let candidate = self.complete_turns(request, &turns)?;
+            let result = merge_ollama_response(
+                document,
                 &self.settings,
-                &std::env::vars().collect(),
-                &document.id.to_string(),
-                error,
+                &candidate.request,
                 &candidate.completion.raw,
+                &candidate.evidence.identity,
             )
-        })?;
+            .and_then(|draft| check(&draft).map(|()| draft));
+            match result {
+                Ok(draft) => return self.seal(candidate, draft, turns.len()),
+                Err(error) => {
+                    crate::agents::keep_rejected(
+                        crate::agents::Provider::Ollama,
+                        &self.settings,
+                        &std::env::vars().collect(),
+                        &document.id.to_string(),
+                        &error,
+                        &candidate.completion.raw,
+                    );
+                    let Some(feedback) = repair_feedback(&error, &candidate.request) else {
+                        return Err(error);
+                    };
+                    if turns.len() >= limit {
+                        return Err(error);
+                    }
+                    turns.push((candidate.completion.content.clone(), feedback));
+                }
+            }
+        }
+    }
+    fn seal(
+        &self,
+        candidate: Candidate,
+        mut draft: GeneratedDraft,
+        repairs: usize,
+    ) -> Result<GeneratedDraft, String> {
         let source = draft
             .document
             .sources
             .last_mut()
             .ok_or("GENERATION_ARCHIVE_MISSING")?;
+        source
+            .fields
+            .insert("repairs_used".into(), repairs.to_string());
         source.fields.insert(
             "wire_request".into(),
             String::from_utf8(candidate.request_bytes.clone())
@@ -273,12 +312,26 @@ impl Client {
     /// Send one prepared request (supplement or dictionary entry) with the
     /// same transport, schema and budget rules.
     pub fn complete(&self, request: GenerationRequest) -> Result<Candidate, String> {
+        self.complete_turns(request, &[])
+    }
+    /// `complete`, followed by earlier rejected replies and the repair asked
+    /// for each (assistant, then user).
+    fn complete_turns(
+        &self,
+        request: GenerationRequest,
+        turns: &[(String, String)],
+    ) -> Result<Candidate, String> {
+        let mut messages = vec![
+            json!({"role":"system", "content":request.system_prompt}),
+            json!({"role":"user", "content":request.user_json}),
+        ];
+        for (rejected, feedback) in turns {
+            messages.push(json!({"role":"assistant", "content":rejected}));
+            messages.push(json!({"role":"user", "content":feedback}));
+        }
         let body = json!({
             "model": self.settings.values["llm.model"],
-            "messages": [
-                {"role":"system", "content":request.system_prompt},
-                {"role":"user", "content":request.user_json}
-            ],
+            "messages": messages,
             "format":request.output_schema,
             "stream":false,
             // Structured output only: reasoning tokens would consume the
@@ -291,7 +344,13 @@ impl Client {
                 "num_ctx":self.settings.values["llm.context_tokens"],
                 "num_predict":self.settings.values["llm.max_output_tokens"],
                 "temperature":self.settings.values["llm.temperature"],
-                "seed":self.settings.values["llm.seed"]
+                // Each repair turn shifts the seed by one, so a repair is
+                // not the rejected reply again; the archived wire request
+                // records the seed used.
+                "seed":self.settings.values["llm.seed"].as_i64().map_or_else(
+                    || self.settings.values["llm.seed"].clone(),
+                    |seed| json!(seed + turns.len() as i64)
+                )
             }
         });
         let request_bytes = canonical::bytes(&body).map_err(|_| "OLLAMA_REQUEST_INVALID")?;
@@ -718,4 +777,27 @@ fn wait(delay: Duration, deadline: Instant) -> Result<(), String> {
         std::thread::sleep(delay);
     }
     Ok(())
+}
+
+/// What a repair turn asks for, or None when the failure is not repairable
+/// (facts, task conflicts, limits and transport errors are never repaired).
+pub(crate) fn repair_feedback(error: &str, request: &GenerationRequest) -> Option<String> {
+    let code = error.split(':').next().unwrap_or(error).trim();
+    let ask = match code {
+        "GENERATION_OUTPUT_SCHEMA_INVALID" | "GENERATION_FIELD_NOT_ALLOWED" => {
+            "did not match the required JSON schema or used a field that was not requested"
+                .to_owned()
+        }
+        "GENERATION_FEW_EXAMPLES" => format!(
+            "had too few new example sentences: give {} examples that differ from every example already in the request (those are kept anyway, so repeating one adds nothing), each with its sentence and translation",
+            request.examples_requested.max(1)
+        ),
+        "GENERATION_INCOMPLETE_EXAMPLE" => {
+            "had an example without its sentence or translation".to_owned()
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "Your previous answer was rejected ({code}): it {ask}. Answer the same request again with the complete JSON object only. Keep every fact from the request; do not add meanings or facts it does not give."
+    ))
 }

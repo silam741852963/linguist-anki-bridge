@@ -49,6 +49,7 @@ def main():
     parser.add_argument("--cli", type=Path, default=ROOT / "target/debug/linguist-anki-bridge")
     parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
     parser.add_argument("--limit", type=int, default=0, help="first N add fixtures only")
+    parser.add_argument("--model", default="gemma4:12b", help="Ollama model to measure")
     args = parser.parse_args()
     fixtures = [f for f in json.loads(CORPUS.read_text())["fixtures"]
                 if f["workflow"] in ("vocab_add", "grammar_add") and not f["dictionary"]]
@@ -64,7 +65,9 @@ def main():
             started = time.monotonic()
             result = subprocess.run(
                 [str(args.cli), "--output", "json", "--purpose", fixture["purpose"],
-                 "--set", f"llm.endpoint={args.endpoint}",
+                 "--set", f"llm.endpoint={args.endpoint}", "--set", f"llm.model={args.model}",
+                 # The local model alone: no agent fallback.
+                 "--set", "llm.provider=ollama", "--set", "llm.fallback=[]",
                  "--set", "dictionary.provider=authored", "--set", "images.search_when_missing=false",
                  "--set", "kanji.enabled=false", command, "add", "--document", str(document)],
                 capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
@@ -84,7 +87,8 @@ def main():
                              error=(error.split(":")[0] or "GENERATION_NOT_REQUESTED"))
             else:
                 skipped = outcome.get("skipped")
-                error = outcome.get("error") or skipped
+                # The code alone, without any later "; fallback …" text.
+                error = (outcome.get("error") or skipped or "").split(";")[0].split(":")[0] or None
                 entry.update(generated=bool(outcome.get("generated")), error=error,
                              attempted=not skipped and error not in NOT_ATTEMPTED)
                 if outcome.get("generated"):
@@ -101,13 +105,23 @@ def main():
         tags = ollama(args.endpoint, "/api/tags")
     except OSError as error:
         running, tags = {"error": str(error)}, {}
-    model = next((m for m in tags.get("models", []) if m["name"] == "gemma4:12b"), {})
+    model = next((m for m in tags.get("models", []) if m["name"] == args.model), {})
+    # Repairs are allowed up to llm.repair_attempts (the CLI's default here).
+    shown = subprocess.run([str(args.cli), "--output", "json", "config", "show"],
+                           capture_output=True, text=True,
+                           env={"HOME": tempfile.gettempdir(), "PATH": "/usr/bin:/bin"})
+    try:
+        values = json.loads(shown.stdout)
+        values = values.get("result", values).get("values", values)
+        repair_attempts = int(values["llm.repair_attempts"])
+    except (ValueError, KeyError, AttributeError):
+        repair_attempts = -1
     report = {
-        "schema_version": 1, "model": "gemma4:12b", "model_digest": model.get("digest"),
+        "schema_version": 1, "model": args.model, "model_digest": model.get("digest"),
         "fixtures": len(items), "attempted": len(attempted), "generated": len(generated),
         "schema_failures": len(schema_failures),
         "schema_compliance": round(len(generated) / len(attempted), 4) if attempted else None,
-        "bounded_repair_used": False,
+        "bounded_repair_used": repair_attempts > 0, "repair_attempts": repair_attempts,
         "latency_seconds": {"min": seconds[0] if seconds else None,
                             "median": seconds[len(seconds) // 2] if seconds else None,
                             "max": seconds[-1] if seconds else None},

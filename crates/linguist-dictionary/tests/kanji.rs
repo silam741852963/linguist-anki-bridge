@@ -126,6 +126,29 @@ fn server_errors_and_wrong_types_fail_the_item() {
 }
 
 #[test]
+fn disabling_stroke_order_skips_the_fetch_even_when_offline() {
+    let mut settings = linguist_config::resolve(
+        &linguist_config::Registry::builtin(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    settings.values.insert(
+        "storage.cache_dir".into(),
+        json!(std::env::temp_dir().join("lab-kanji-cache-unused")),
+    );
+    settings
+        .values
+        .insert("network.offline".into(), json!(true));
+    settings
+        .values
+        .insert("kanji.stroke_order".into(), json!(false));
+    let client = KanjiClient::from_settings(&settings, &Default::default()).unwrap();
+
+    assert_eq!(client.stroke_order('食'), Ok(None));
+}
+
+#[test]
 fn nondefault_kanji_settings_are_explicitly_unavailable() {
     let mut settings = linguist_config::resolve(
         &linguist_config::Registry::builtin(),

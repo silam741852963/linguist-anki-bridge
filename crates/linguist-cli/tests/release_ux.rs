@@ -379,6 +379,34 @@ fn ssh_no_terminal_and_dumb_terminal_output_is_plain() {
 }
 
 #[test]
+fn a_nondefault_color_setting_adds_ansi_to_piped_human_output() {
+    let home = Home::new("forced-color");
+    let key = "output.color";
+    let plain = home.cli().args(["doctor", "--local"]).output().unwrap();
+    let colored = home
+        .cli()
+        .args(["--set", &format!("{key}=always"), "doctor", "--local"])
+        .output()
+        .unwrap();
+    assert!(plain.status.success(), "{plain:?}");
+    assert!(colored.status.success(), "{colored:?}");
+    let plain = String::from_utf8(plain.stdout).unwrap();
+    let colored = String::from_utf8(colored.stdout).unwrap();
+    assert!(!plain.contains('\u{1b}'), "{plain}");
+    assert!(colored.contains("\u{1b}[36mresult."), "{colored}");
+    // doctor's values (timings, probes) may differ between runs; the key paths must not.
+    let keys = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(|line| line.split([':', ' ']).next().unwrap_or("").to_owned())
+            .collect()
+    };
+    assert_eq!(
+        keys(&colored.replace("\u{1b}[36m", "").replace("\u{1b}[0m", "")),
+        keys(&plain)
+    );
+}
+
+#[test]
 fn jsonl_unicode_paths_and_piped_documents_round_trip() {
     let home = Home::new("unicode");
     let state = home.0.join("状態 データ/ベトナム");

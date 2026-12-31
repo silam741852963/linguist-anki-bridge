@@ -267,3 +267,41 @@ fn process_faults_and_invalid_output_are_typed() {
         SpeechError::SpeechOutputInvalid { .. }
     ));
 }
+
+#[test]
+fn a_nondefault_tts_concurrency_allows_a_second_synthesis_while_the_first_is_held() {
+    use std::time::{Duration, Instant};
+    let fixture = Fixture::new(
+        &format!(
+            "root=$(dirname \"$0\"); if mkdir \"$root/first\" 2>/dev/null; then touch \"$root/held\"; while [ ! -e \"$root/release\" ]; do sleep 0.01; done; fi\n{COPY}"
+        ),
+        json!({"language": {"code": "en_US"}}),
+    );
+    let mut settings = fixture.settings();
+    settings
+        .values
+        .insert("services.tts.concurrency".into(), json!(2));
+    settings
+        .values
+        .insert("audio.timeout_seconds".into(), json!(5));
+    let first_settings = settings.clone();
+    let first = std::thread::spawn(move || synthesize("first", &en(), &first_settings, &env()));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !fixture.root.join("held").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the first synthesis never reached Piper"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    settings
+        .values
+        .insert("audio.timeout_seconds".into(), json!(1));
+    let second = synthesize("second", &en(), &settings, &env());
+    let first_remains_blocked = !first.is_finished();
+    std::fs::write(fixture.root.join("release"), b"").unwrap();
+    let first_result = first.join().unwrap();
+    assert_eq!(second.unwrap().bytes, wave(2205));
+    assert!(first_remains_blocked);
+    assert_eq!(first_result.unwrap().bytes, wave(2205));
+}

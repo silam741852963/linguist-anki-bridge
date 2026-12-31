@@ -454,6 +454,49 @@ fn optional_enrichment_failures_are_warnings_and_authored_cues_are_kept() {
 }
 
 #[test]
+fn disabling_search_when_missing_skips_image_searches_and_candidates() {
+    struct Recorder(std::cell::Cell<usize>);
+    impl ImagePort for Recorder {
+        fn search(&self, expression: &str) -> Result<ImageSearch, String> {
+            self.0.set(self.0.get() + 1);
+            Images { fail: false }.search(expression)
+        }
+    }
+    let f = Fixture::new();
+    let mut settings = f.settings.clone();
+    settings
+        .values
+        .insert("images.search_when_missing".into(), json!(false));
+    settings.values.insert("kanji.enabled".into(), json!(false));
+    settings
+        .values
+        .insert("audio.provider".into(), json!("preserve"));
+    assert_eq!(settings.values["images.provider"], "wikimedia");
+    let images = Recorder(std::cell::Cell::new(0));
+    let result = prepare_with_providers(
+        &japanese(&["comprehension"], "", ""),
+        Kind::Vocabulary,
+        &settings,
+        &f.environment,
+        Providers {
+            images: Some(&images),
+            illustrations: Some(&images),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let plan = f.store().revision(result.plan_id, 1).unwrap();
+    assert_eq!(images.0.get(), 0);
+    assert!(plan.documents[0].media.is_empty());
+    assert!(
+        plan.documents[0]
+            .issues
+            .iter()
+            .all(|issue| issue.code != "IMAGE_CANDIDATE_REVIEW")
+    );
+}
+
+#[test]
 fn disabled_enrichment_and_unavailable_adapters_are_explicit() {
     let f = Fixture::new();
     let mut settings = f.settings.clone();
@@ -1025,12 +1068,13 @@ fn a_word_the_dictionary_lacks_gets_a_generated_entry_in_its_style() {
     let f = Fixture::new();
     let bin = std::env::temp_dir().join(format!("lab-dict-agent-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&bin).unwrap();
+    let invoked = bin.join("generation-invoked");
     let reply = json!({"type":"result","subtype":"success","is_error":false,
         "structured_output":{"readings":["ふくいいんちょう"],"senses":[{"definitions":["vice-chairperson","deputy chair"],"parts_of_speech":["Noun"]}]},
         "modelUsage":{"fake-model":{}}});
     std::fs::write(
         bin.join("claude"),
-        format!("#!/bin/sh\n[ \"$1\" = --version ] && {{ echo '9.9.9'; exit 0; }}\ncat > /dev/null\nprintf '%s' '{reply}'\n"),
+        format!("#!/bin/sh\n[ \"$1\" = --version ] && {{ echo '9.9.9'; exit 0; }}\n: > '{}'\ncat > /dev/null\nprintf '%s' '{reply}'\n", invoked.display()),
     )
     .unwrap();
     std::fs::set_permissions(bin.join("claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1151,6 +1195,33 @@ fn a_word_the_dictionary_lacks_gets_a_generated_entry_in_its_style() {
         "{:?}",
         prepared.0.issues
     );
+    assert!(invoked.exists());
+    std::fs::remove_file(&invoked).unwrap();
+    settings
+        .values
+        .insert("dictionary.generate_missing".into(), json!(false));
+    let result = prepare_with_providers(
+        bytes,
+        Kind::Vocabulary,
+        &settings,
+        &environment,
+        Providers {
+            dictionary: Some(&Dictionary),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let plan = f.store().revision(result.plan_id, 1).unwrap();
+    let LearningContent::Vocabulary(vocab) = &plan.documents[0].content else {
+        panic!()
+    };
+    assert!(
+        vocab
+            .dictionary
+            .iter()
+            .all(|e| e.provider != "generated-dictionary-v1")
+    );
+    assert!(!invoked.exists());
     let _ = std::fs::remove_dir_all(&bin);
 }
 

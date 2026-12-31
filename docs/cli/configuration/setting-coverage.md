@@ -103,7 +103,7 @@ Totals: 186 registry entries (177 concrete keys, 9 mapping patterns): 169 consum
 | `llm.prompts.vocabulary` | consumed | `crates/linguist-application/src/generation.rs` | any non-default | pinned custom prompt loading |
 | `llm.prompts.grammar` | consumed | `crates/linguist-application/src/generation.rs` | any non-default | pinned custom prompt loading |
 | `llm.prompts.kanji` | gated | `crates/linguist-config/src/resources.rs` | any non-default | LLM kanji summaries |
-| `llm.repair_attempts` | consumed | `crates/linguist-application/src/generation/repair.rs` | — | — |
+| `llm.repair_attempts` | consumed | `crates/linguist-application/src/ollama/transport.rs` | — | — |
 | `llm.provider` | consumed | `crates/linguist-application/src/agents.rs` | — | — |
 | `llm.fallback` | consumed | `crates/linguist-application/src/agents.rs` | — | — |
 | `llm.quota_cooldown_seconds` | consumed | `crates/linguist-application/src/agents.rs` | — | — |

@@ -166,6 +166,21 @@ pub fn run(
     job: uuid::Uuid,
     environment: &BTreeMap<String, String>,
 ) -> Result<serde_json::Value, String> {
+    run_observed(root, job, environment, |_| {})
+}
+
+enum IdlePoll {
+    Waiting,
+    Stopping,
+}
+
+// Private observation seam: the normal runner supplies a no-op observer.
+fn run_observed(
+    root: &std::path::Path,
+    job: uuid::Uuid,
+    environment: &BTreeMap<String, String>,
+    mut observe: impl FnMut(IdlePoll),
+) -> Result<serde_json::Value, String> {
     use linguist_store::preparation::PreparationStage;
     // Read-only preflight: unavailable capabilities cannot create checkpoints or leases.
     let reader = linguist_store::Store::read_only(root)?;
@@ -291,6 +306,7 @@ pub fn run(
                 let mut renewed = std::time::Instant::now();
                 for _ in 0..dispatched {
                     let (item_id, attempt, prepared) = loop {
+                        observe(IdlePoll::Waiting);
                         match receiver.recv_timeout(poll.min(heartbeat_interval)) {
                             Ok(result) => break result,
                             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
@@ -299,6 +315,9 @@ pub fn run(
                                     renewed = std::time::Instant::now();
                                 }
                                 stop |= store.preparation_control(job)?.is_some_and(|receipt| receipt.event.action != linguist_store::preparation_control::ControlAction::Resume);
+                                if stop {
+                                    observe(IdlePoll::Stopping);
+                                }
                             }
                             Err(_) => return Err("SOURCE_CAPTURE_WORKER_DISCONNECTED".into()),
                         }
@@ -711,6 +730,156 @@ pub fn publish_skipping_failed(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn non_default_pause_poll_controls_idle_durable_pause_observation() {
+        use super::{IdlePoll, run_observed};
+        use linguist_core::records::*;
+        use linguist_store::{Store, preparation::PreparationDefinition};
+        use serde_json::json;
+        use std::{
+            collections::BTreeMap,
+            io::{BufRead, Read, Write},
+            sync::mpsc,
+            time::Duration,
+        };
+
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        // Both differ from the default (250 ms); the longer case also catches
+        // accidentally hardcoding the shorter interval. Heartbeat must not cap either.
+        for poll_ms in [600u64, 1200] {
+            let root = Cleanup(
+                std::env::temp_dir().join(format!("lab-pause-poll-{}", uuid::Uuid::new_v4())),
+            );
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut values = linguist_config::Registry::builtin().defaults();
+            assert_ne!(values["jobs.pause_poll_ms"], json!(poll_ms));
+            values.insert("jobs.pause_poll_ms".into(), json!(poll_ms));
+            values.insert("storage.state_dir".into(), json!(root.0));
+            values.insert(
+                "anki.endpoint".into(),
+                json!(format!("http://{}", listener.local_addr().unwrap())),
+            );
+            values.insert("llm.enabled".into(), json!(false));
+            values.insert("dictionary.provider".into(), json!("authored"));
+            values.insert("images.search_when_missing".into(), json!(false));
+            let settings = linguist_config::Effective {
+                version: 2,
+                fingerprint: String::new(),
+                semantic_fingerprint: String::new(),
+                execution_fingerprint: String::new(),
+                values,
+                provenance: BTreeMap::new(),
+            };
+            assert!(settings.values["jobs.heartbeat_seconds"].as_u64().unwrap() * 1000 > poll_ms);
+            let environment = BTreeMap::from([("HOME".into(), root.0.display().to_string())]);
+            let frozen = crate::freeze_settings(&settings, &environment).unwrap();
+            let max_notes = frozen.values["selection.max_notes"].as_u64().unwrap();
+            let order = frozen.values["selection.order"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let job = uuid::Uuid::new_v4();
+            let mut other = Store::open(&root.0).unwrap();
+            other
+                .create_preparation_job(&PreparationDefinition {
+                    schema_version: 1,
+                    created_at: "fixture".into(),
+                    selection: SelectionReceipt {
+                        schema_version: 1,
+                        purpose: "english_vocab".into(),
+                        selector: SelectionInput::NoteIds(vec!["123".into()]),
+                        matched_note_ids: vec!["123".into()],
+                        selected_note_ids: vec!["123".into()],
+                        order,
+                        max_notes,
+                        command_limit: None,
+                    },
+                    job: Job {
+                        id: job,
+                        mode: JobMode::Prepare,
+                        settings: frozen,
+                        plan_refs: vec!["anki-note:123".into()],
+                        item_ids: vec![uuid::Uuid::new_v4()],
+                        pause_requested: false,
+                        cancel_requested: false,
+                    },
+                })
+                .unwrap();
+
+            let (release, held) = mpsc::channel();
+            // Hold a source read open so no worker completion can wake recv_timeout.
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                // Drain the request before closing the socket to avoid a TCP reset.
+                let mut reader = std::io::BufReader::new(&mut stream);
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; length]).unwrap();
+                let _ = held.recv_timeout(Duration::from_secs(10));
+                let body = r#"{"result":null,"error":"fixture read failure"}"#;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            });
+            let mut requested = None;
+            let mut observed = None;
+            let result = run_observed(&root.0, job, &environment, |event| match event {
+                IdlePoll::Waiting if requested.is_none() => {
+                    // Dispatch has finished; write through an independent durable store
+                    // immediately before the coordinator starts its idle wait.
+                    other
+                        .request_preparation_control(
+                            job,
+                            linguist_store::preparation_control::ControlAction::Pause,
+                        )
+                        .unwrap();
+                    requested = Some(std::time::Instant::now());
+                }
+                IdlePoll::Stopping if observed.is_none() => {
+                    observed = Some(requested.unwrap().elapsed());
+                    release.send(()).unwrap();
+                }
+                _ => {}
+            });
+            drop(release);
+            let report = result.unwrap();
+            server.join().unwrap();
+            let elapsed = observed.expect("idle loop must observe the durable pause");
+            assert!(
+                elapsed >= Duration::from_millis(poll_ms - 150),
+                "pause observed before configured {poll_ms} ms interval: {elapsed:?}"
+            );
+            assert!(
+                elapsed <= Duration::from_millis(poll_ms + 1500),
+                "pause not observed within one interval plus scheduling tolerance: {elapsed:?}"
+            );
+            assert_eq!(report["worker_stopped_confirmed"], true);
+            assert_eq!(report["plan_published"], false);
+        }
+    }
+
     #[test]
     fn only_transient_provider_reads_are_retried() {
         for error in [

@@ -140,6 +140,82 @@ fn unavailable_values_and_dormant_settings_are_reported() {
 }
 
 #[test]
+fn a_nondefault_audio_endpoint_is_reported_as_an_unavailable_feature() {
+    let mut effective = resolve(
+        &Registry::builtin(),
+        &ConfigFile::default(),
+        &ResolveOptions::default(),
+    )
+    .unwrap();
+    effective.values =
+        BTreeMap::from([("audio.endpoint".into(), json!("https://tts.example/speak"))]);
+
+    let reported = coverage::unavailable_settings(&effective);
+    assert_eq!(reported.len(), 1);
+    assert_eq!(reported[0]["key"], "audio.endpoint");
+    assert_eq!(reported[0]["status"], "dormant_unavailable_feature");
+    assert_eq!(reported[0]["code"], "SETTING_FEATURE_UNAVAILABLE");
+}
+
+#[test]
+fn a_nondefault_audio_api_key_env_is_reported_as_an_unavailable_feature() {
+    let mut effective = resolve(
+        &Registry::builtin(),
+        &ConfigFile::default(),
+        &ResolveOptions::default(),
+    )
+    .unwrap();
+    effective.values = BTreeMap::from([("audio.api_key_env".into(), json!("TEST_TTS_KEY"))]);
+
+    let reported = coverage::unavailable_settings(&effective);
+    assert_eq!(reported.len(), 1);
+    assert_eq!(reported[0]["key"], "audio.api_key_env");
+    assert_eq!(reported[0]["status"], "dormant_unavailable_feature");
+    assert_eq!(reported[0]["code"], "SETTING_FEATURE_UNAVAILABLE");
+}
+
+#[test]
+fn a_nondefault_vision_accept_confidence_is_reported_as_an_unavailable_feature() {
+    let effective = resolve(
+        &Registry::builtin(),
+        &ConfigFile::default(),
+        &ResolveOptions {
+            flags: BTreeMap::from([("classification.vision_accept_confidence".into(), json!(0.8))]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let reported = coverage::unavailable_settings(&effective);
+    assert_eq!(reported.len(), 1);
+    assert_eq!(
+        reported[0]["key"],
+        "classification.vision_accept_confidence"
+    );
+    assert_eq!(reported[0]["status"], "dormant_unavailable_feature");
+    assert_eq!(reported[0]["code"], "SETTING_FEATURE_UNAVAILABLE");
+}
+
+#[test]
+fn a_nondefault_vision_model_is_reported_as_an_unavailable_feature() {
+    let effective = resolve(
+        &Registry::builtin(),
+        &ConfigFile::default(),
+        &ResolveOptions {
+            flags: BTreeMap::from([("llm.vision_model".into(), json!("vision:model"))]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let reported = coverage::unavailable_settings(&effective);
+    assert_eq!(reported.len(), 1);
+    assert_eq!(reported[0]["key"], "llm.vision_model");
+    assert_eq!(reported[0]["status"], "dormant_unavailable_feature");
+    assert_eq!(reported[0]["code"], "SETTING_FEATURE_UNAVAILABLE");
+}
+
+#[test]
 fn checked_in_coverage_document_is_current() {
     let path = root().join("docs/cli/configuration/setting-coverage.md");
     assert_eq!(
@@ -173,4 +249,18 @@ fn purpose_ocr_mapping_replaces_ocr_languages_but_explicit_overrides_win() {
     .unwrap();
     let resolved = resolve(&registry, &overridden, &options("japanese_vocab")).unwrap();
     assert_eq!(resolved.values["ocr.languages"], json!(["jpn"]));
+}
+
+#[test]
+fn a_nondefault_output_language_is_refused_because_only_english_exists() {
+    let flags = BTreeMap::from([("output.language".to_owned(), json!("vi"))]);
+    let refused = resolve(
+        &Registry::builtin(),
+        &ConfigFile::default(),
+        &ResolveOptions {
+            flags,
+            ..Default::default()
+        },
+    );
+    assert!(refused.is_err(), "output.language=vi must be refused");
 }

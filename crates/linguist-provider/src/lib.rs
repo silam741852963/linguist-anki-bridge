@@ -717,6 +717,49 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    fn reader_with_settings(overrides: &[(&str, serde_json::Value)]) -> Reader {
+        let mut settings = linguist_config::resolve(
+            &linguist_config::Registry::builtin(),
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        for (key, value) in overrides {
+            settings.values.insert((*key).into(), value.clone());
+        }
+        let environment = BTreeMap::from([(
+            "XDG_CACHE_HOME".into(),
+            std::env::temp_dir().to_str().unwrap().into(),
+        )]);
+        Reader::from_settings(&settings, &environment, Service::Dictionary, &[], &[]).unwrap()
+    }
+
+    #[test]
+    fn a_nondefault_initial_backoff_sets_the_first_delay() {
+        let reader = reader_with_settings(&[
+            ("retry.initial_backoff_seconds", serde_json::json!(0.1)),
+            ("retry.jitter_fraction", serde_json::json!(0)),
+        ]);
+        assert_eq!(reader.backoff(0), Duration::from_millis(100));
+    }
+
+    #[test]
+    fn a_nondefault_max_backoff_caps_the_exponential_delay() {
+        let reader = reader_with_settings(&[
+            ("retry.max_backoff_seconds", serde_json::json!(1)),
+            ("retry.jitter_fraction", serde_json::json!(0)),
+        ]);
+        assert_eq!(reader.backoff(2), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn zero_jitter_keeps_repeated_delays_at_the_initial_backoff() {
+        let reader = reader_with_settings(&[("retry.jitter_fraction", serde_json::json!(0))]);
+        for _ in 0..100 {
+            assert_eq!(reader.backoff(0), Duration::from_millis(600));
+        }
+    }
+
     #[test]
     fn destination_policy_rejects_private_literals_credentials_and_unlisted_hosts() {
         let destinations = Destinations::public(&["commons.wikimedia.org"]);

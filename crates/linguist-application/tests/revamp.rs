@@ -473,6 +473,28 @@ fn plain_vocabulary_roles_become_source_candidates_with_complete_archive_and_rev
     );
 }
 #[test]
+fn a_nondefault_target_language_sets_the_staged_document_language() {
+    let (capture, mut settings) = setup(
+        "japanese_vocab",
+        &[("Word", "猫")],
+        &[("expression", "Word")],
+    );
+    assert_eq!(
+        stage_document(&capture, &settings, "japanese_vocab")
+            .unwrap()
+            .target_language
+            .as_str(),
+        "ja"
+    );
+    settings.values.insert(
+        "purposes.japanese_vocab.target_language".into(),
+        json!("en"),
+    );
+    let doc = stage_document(&capture, &settings, "japanese_vocab").unwrap();
+    assert_eq!(doc.target_language.as_str(), "en");
+}
+
+#[test]
 fn grammar_defaults_and_combined_rich_examples_and_language_conflicts_stay_reviewable() {
     let (capture, settings) = setup(
         "japanese_grammar",

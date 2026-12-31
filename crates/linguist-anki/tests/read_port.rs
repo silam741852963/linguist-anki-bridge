@@ -160,6 +160,17 @@ fn redirects_are_not_followed() {
     assert_eq!(server.finish().len(), 1);
 }
 #[test]
+fn a_nondefault_expected_profile_rejects_a_different_active_profile() {
+    let server = Server::new(vec![response(json!("Fixture"))]);
+    let mut settings = settings(&server.endpoint);
+    settings
+        .values
+        .insert("anki.expected_profile".into(), json!("Expected"));
+    let client = Client::from_settings(&settings, &BTreeMap::new()).unwrap();
+    assert_eq!(client.check_profile().unwrap_err(), "ANKI_PROFILE_CONFLICT");
+    assert_eq!(server.finish()[0]["action"], "getActiveProfile");
+}
+#[test]
 fn profile_drift_is_rejected_even_without_an_expected_profile() {
     let server = Server::new(vec![response(json!("First")), response(json!("Second"))]);
     let client = Client::from_settings(&settings(&server.endpoint), &BTreeMap::new()).unwrap();

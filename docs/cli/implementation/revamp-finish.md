@@ -273,8 +273,7 @@ Reclassify those plans from a fresh base instead.
   - Follow-up campaign `7ad8b7df-9b3b-4934-b50d-886e743346bf` redid 冠
     (court cap, sense set by hand), merged 日間 into 間 (かん) and redrafted
     "leave someone/something out"; closed.
-  - The user syncs to AnkiWeb and chooses **Upload** (pending at the time
-    of writing).
+  - The user synced to AnkiWeb and chose **Upload** on 2026-12-31.
   - Release **v0.4.0** published the same day (main 484af61, release check
     on cli-dev `release-2026-12-31`: 12 of 14 gates, EV-02 blocked, EV-11
     benchmark not run). The binary is installed as

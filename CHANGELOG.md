@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Generation: a local (Ollama) draft that fails the schema, uses a field it was not asked for, leaves an example incomplete or adds too few new examples is sent back to the same model with the failed check named, up to `llm.repair_attempts` (default 2) times, before the next provider is tried. The setting existed but nothing used it. A repair turn shifts the seed by one, so it is not the rejected reply again, and the archived `wire_request` (with `repairs_used`) is the request that produced the accepted draft. Facts are never repaired (EV-11 benchmark: 書く and 水 drafts came back with one new example).
+- Prompts: vocabulary and grammar examples must be new; a model repeated the learner's own example as one of its two, so the draft was too thin.
+- EV-11 benchmark (`scripts/model-benchmark.py`): measures the local model alone (`llm.provider=ollama`, `llm.fallback=[]`); the default fallback agents ran in its throwaway home and their "not logged in" text hid the real error codes. New `--model`; the report records `repair_attempts`.
+- EV-02 settings proof: every registry setting now names the test that sets it to a non-default value and asserts its effect, or for an unavailable value its refusal (`docs/cli/configuration/setting-proofs.json`, checked by `crates/linguist-config/tests/setting_proofs.rs`). 64 settings had no such test; they now do (retry backoff and jitter, backup limits, agent executables and models, API endpoint, logging retention, cache size, lease and heartbeat, among others). `jobs.pause_poll_ms` is observed through a private no-op idle-wait observer in the job loop.
+- Tests: the forced-colour UX test compares `doctor` key paths, not values, which differ between two runs.
+- Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
+
 ## 0.4.0 — 2026-12-31
 
 What the WP-24 collection revamp campaign taught, from its first batch to its last (18,957 notes revamped). Companion add-on 0.7.1; local store schema 16.

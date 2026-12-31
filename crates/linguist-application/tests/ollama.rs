@@ -246,7 +246,13 @@ impl FixtureServer {
         Self { endpoint, worker }
     }
     fn client(&self) -> transport::Client {
+        self.client_with(&[])
+    }
+    fn client_with(&self, overrides: &[(&str, Value)]) -> transport::Client {
         let mut config = settings();
+        for (key, value) in overrides {
+            config.values.insert((*key).into(), value.clone());
+        }
         config
             .values
             .insert("llm.endpoint".into(), json!(self.endpoint));
@@ -543,6 +549,55 @@ fn candidate_generation_binds_inventory_and_separates_source_from_instructions()
     );
 }
 #[test]
+fn a_nondefault_context_limit_is_sent_in_the_chat_request() {
+    let server = FixtureServer::new(vec![
+        reply(inventory()),
+        reply(show()),
+        reply(inventory()),
+        reply(completion_response()),
+        reply(inventory()),
+        reply(show()),
+        reply(inventory()),
+    ]);
+    server
+        .client_with(&[("llm.context_tokens", json!(8192))])
+        .generate_candidate(&generation_document())
+        .unwrap();
+    let requests = server.worker.join().unwrap();
+    assert!(requests[3].0.starts_with("POST /api/chat "));
+    assert_eq!(requests[3].1["options"]["num_ctx"], 8192);
+}
+
+#[test]
+fn a_nondefault_llm_timeout_stops_inference_before_its_response_arrives() {
+    use std::time::{Duration, Instant};
+    let mut output = reply(completion_response());
+    output.1.push_str("X-Fixture-Delay-Ms: 15000\r\n");
+    let server = FixtureServer::new(vec![
+        reply(inventory()),
+        reply(show()),
+        reply(inventory()),
+        output,
+    ]);
+    let client = server.client_with(&[
+        ("llm.timeout_seconds", json!(10)),
+        ("network.request_timeout_seconds", json!(30)),
+        ("network.connect_timeout_seconds", json!(30)),
+    ]);
+    let started = Instant::now();
+    // An inference timeout leaves the provider's outcome unknown.
+    assert_eq!(
+        client
+            .generate_candidate(&generation_document())
+            .unwrap_err(),
+        "OLLAMA_INFERENCE_OUTCOME_UNKNOWN"
+    );
+    assert!(started.elapsed() >= Duration::from_secs(9));
+    assert!(started.elapsed() < Duration::from_secs(15));
+    assert_eq!(server.worker.join().unwrap().len(), 4);
+}
+
+#[test]
 fn slow_inference_uses_the_llm_budget_not_the_network_read_timeout() {
     // Local generation routinely outlasts network.request_timeout_seconds;
     // only llm.timeout_seconds bounds the inference request.
@@ -799,8 +854,14 @@ fn inference_draft_rejects_schema_invalid_and_protected_field_output() {
             reply(show()),
             reply(inventory()),
         ]);
+        // Without repairs the rejection is final (repairs: see
+        // a_rejected_local_draft_is_repaired_once_with_the_failed_check_named).
         assert_eq!(
-            server.client().generate_draft(&document).err().unwrap(),
+            server
+                .client_with(&[("llm.repair_attempts", json!(0))])
+                .generate_draft(&document)
+                .err()
+                .unwrap(),
             expected
         );
         assert_eq!(server.worker.join().unwrap().len(), 7);
@@ -1707,4 +1768,116 @@ fn a_campaign_never_drafts_with_an_engine_no_certification_covers() {
     drop(store);
     server.worker.join().unwrap();
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_rejected_local_draft_is_repaired_once_with_the_failed_check_named() {
+    let round = |content: &str| {
+        let mut output = completion_response();
+        output["message"]["content"] = json!(content);
+        vec![
+            reply(inventory()),
+            reply(show()),
+            reply(inventory()),
+            reply(output),
+            reply(inventory()),
+            reply(show()),
+            reply(inventory()),
+        ]
+    };
+    let thin = r#"{"kind":"vocabulary","body":{"usage":"Candidate usage.","examples":[{"sentence":"ご飯を食べます。","translation":"I eat a meal."}],"nuance":[],"collocations":[]}}"#;
+    let full = r#"{"kind":"vocabulary","body":{"usage":"Candidate usage.","examples":[{"sentence":"ご飯を食べます。","translation":"I eat a meal."},{"sentence":"朝ご飯を食べました。","translation":"I ate breakfast."}],"nuance":[],"collocations":[]}}"#;
+    let server = FixtureServer::new([round(thin), round(full)].concat());
+    let mut document = generation_document();
+    if let linguist_core::LearningContent::Vocabulary(v) = &mut document.content {
+        v.usage.clear();
+    }
+    let examples =
+        |draft: &linguist_application::generation::GeneratedDraft| match &draft.document.content {
+            linguist_core::LearningContent::Vocabulary(v) => v.examples.len(),
+            _ => 0,
+        };
+    let before = match &document.content {
+        linguist_core::LearningContent::Vocabulary(v) => v.examples.len(),
+        _ => 0,
+    };
+    let draft = server
+        .client()
+        .generate_draft_checked(&document, &|draft| {
+            if examples(draft) < before + 2 {
+                Err("GENERATION_FEW_EXAMPLES".to_owned())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap();
+    assert_eq!(examples(&draft), before + 2);
+    let source = draft.document.sources.last().unwrap();
+    assert_eq!(source.fields["repairs_used"], "1");
+    let requests = server.worker.join().unwrap();
+    assert_eq!(requests.len(), 14);
+    let repair = &requests[10].1["messages"];
+    assert_eq!(repair.as_array().unwrap().len(), 4);
+    assert_eq!(repair[2]["role"], "assistant");
+    assert_eq!(repair[2]["content"], thin);
+    assert_eq!(repair[3]["role"], "user");
+    let ask = repair[3]["content"].as_str().unwrap();
+    assert!(ask.contains("GENERATION_FEW_EXAMPLES"), "{ask}");
+    assert!(ask.contains("do not add meanings or facts"), "{ask}");
+    // The archived request is the one that produced the accepted draft.
+    assert_eq!(
+        canonical::parse::<Value>(source.fields["wire_request"].as_bytes()).unwrap(),
+        requests[10].1
+    );
+}
+
+#[test]
+fn a_rejected_local_draft_is_not_repaired_past_llm_repair_attempts() {
+    let round = || {
+        let mut output = completion_response();
+        output["message"]["content"] = json!(
+            r#"{"kind":"vocabulary","body":{"usage":"Candidate usage.","examples":[],"nuance":[],"collocations":[]}}"#
+        );
+        vec![
+            reply(inventory()),
+            reply(show()),
+            reply(inventory()),
+            reply(output),
+            reply(inventory()),
+            reply(show()),
+            reply(inventory()),
+        ]
+    };
+    let server = FixtureServer::new([round(), round()].concat());
+    let mut document = generation_document();
+    if let linguist_core::LearningContent::Vocabulary(v) = &mut document.content {
+        v.usage.clear();
+    }
+    let error = server
+        .client_with(&[("llm.repair_attempts", json!(1))])
+        .generate_draft_checked(&document, &|_| Err("GENERATION_FEW_EXAMPLES".to_owned()))
+        .err()
+        .unwrap();
+    assert_eq!(error, "GENERATION_FEW_EXAMPLES");
+    assert_eq!(server.worker.join().unwrap().len(), 14);
+}
+
+#[test]
+fn a_nondefault_ollama_interval_exhausts_the_deadline_after_the_first_inventory_request() {
+    let server = FixtureServer::new(vec![reply(inventory())]);
+    let mut config = settings();
+    config
+        .values
+        .insert("llm.endpoint".into(), json!(server.endpoint));
+    config
+        .values
+        .insert("services.ollama.min_interval_seconds".into(), json!(60));
+    config
+        .values
+        .insert("llm.timeout_seconds".into(), json!(10));
+    let client = transport::Client::from_settings(&config, &Default::default()).unwrap();
+    assert_eq!(client.model_evidence().unwrap_err(), "OLLAMA_DEADLINE");
+    let requests = server.worker.join().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].0.starts_with("GET /api/tags "));
 }

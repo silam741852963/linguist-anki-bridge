@@ -119,6 +119,62 @@ fn env() -> BTreeMap<String, String> {
 }
 
 #[test]
+fn a_nondefault_decision_threshold_sets_the_archived_classification_threshold() {
+    let fixture = Fixture::new();
+    let (capture, mut settings) = fixture.capture("state");
+    settings
+        .values
+        .insert("classification.decision_threshold".into(), json!(0.9));
+    let prepared = publish_capture_draft(&capture, &settings, "english_vocab", &env()).unwrap();
+    let store = linguist_store::Store::read_only(&fixture.root.join("state")).unwrap();
+    let plan = store.revision(prepared.plan_id, 1).unwrap();
+    let summary: serde_json::Value = serde_json::from_str(
+        &plan.documents[0]
+            .evidence
+            .iter()
+            .find(|e| e.provenance == Provenance::Ocr && e.region_id.is_none())
+            .unwrap()
+            .claim,
+    )
+    .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(
+        &store
+            .asset(summary["report_digest"].as_str().unwrap(), 1 << 20)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(report["classification"]["threshold"], json!(0.9));
+}
+
+#[test]
+fn a_nondefault_confirmation_margin_sets_the_archived_classification_margin() {
+    let fixture = Fixture::new();
+    let (capture, mut settings) = fixture.capture("state");
+    settings
+        .values
+        .insert("classification.confirmation_margin".into(), json!(0.0));
+    let prepared = publish_capture_draft(&capture, &settings, "english_vocab", &env()).unwrap();
+    let store = linguist_store::Store::read_only(&fixture.root.join("state")).unwrap();
+    let plan = store.revision(prepared.plan_id, 1).unwrap();
+    let summary: serde_json::Value = serde_json::from_str(
+        &plan.documents[0]
+            .evidence
+            .iter()
+            .find(|e| e.provenance == Provenance::Ocr && e.region_id.is_none())
+            .unwrap()
+            .claim,
+    )
+    .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(
+        &store
+            .asset(summary["report_digest"].as_str().unwrap(), 1 << 20)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(report["classification"]["margin"], json!(0.0));
+}
+
+#[test]
 fn source_images_are_ocrd_before_publication_and_gate_generation_until_reviewed() {
     let fixture = Fixture::new();
     let (capture, settings) = fixture.capture("state");

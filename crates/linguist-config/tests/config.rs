@@ -83,6 +83,35 @@ fn purpose_presets_inherit_but_explicit_base_wins() {
     assert_eq!(v.values["learning.explanation_language"], "en");
 }
 #[test]
+fn a_nondefault_default_profile_applies_its_overrides_without_an_explicit_profile() {
+    let mut config = file("[config]\nversion=2\n[profiles.study.overrides.llm]\ntemperature=0.2\n");
+    config
+        .values
+        .insert("config.default_profile".into(), json!("study"));
+
+    let effective = resolve(&Registry::builtin(), &config, &ResolveOptions::default()).unwrap();
+
+    assert_eq!(effective.values["llm.temperature"], json!(0.2));
+    assert_eq!(effective.provenance["llm.temperature"], "profile");
+}
+#[test]
+fn a_nondefault_profile_override_changes_the_effective_temperature_with_profile_provenance() {
+    let config = file("[config]\nversion=2\n[profiles.study.overrides.llm]\ntemperature=0.2\n");
+    let options = ResolveOptions {
+        profile: Some("study".into()),
+        ..Default::default()
+    };
+
+    let effective = resolve(&Registry::builtin(), &config, &options).unwrap();
+
+    assert_eq!(
+        effective.values["llm.temperature"],
+        json!(0.2),
+        "profiles.<name>.overrides"
+    );
+    assert_eq!(effective.provenance["llm.temperature"], "profile");
+}
+#[test]
 fn all_override_layers_follow_precedence() {
     let r = Registry::builtin();
     let config = file(

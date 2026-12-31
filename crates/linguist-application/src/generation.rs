@@ -431,7 +431,17 @@ fn produce_with(
     let mut produced = None;
     for provider in crate::agents::chain(settings)? {
         let result = match provider {
-            crate::agents::Provider::Ollama => client.generate_draft(parent).map(Some),
+            // A thin local draft is sent back for repair inside
+            // llm.repair_attempts before the next provider is tried.
+            crate::agents::Provider::Ollama => client
+                .generate_draft_checked(parent, &|draft| {
+                    if thin(parent, &draft.document, &request) {
+                        Err("GENERATION_FEW_EXAMPLES".to_owned())
+                    } else {
+                        Ok(())
+                    }
+                })
+                .map(Some),
             other => match prefetched.take().filter(|e| e.provider == other) {
                 Some(answer) => Ok(Some(answer)),
                 None => crate::agents::generate(other, &request, settings, environment),

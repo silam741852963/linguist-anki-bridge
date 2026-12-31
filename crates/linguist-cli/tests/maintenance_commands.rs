@@ -345,6 +345,32 @@ fn diagnostic_log_follows_logging_settings_and_never_creates_state() {
 }
 
 #[test]
+fn a_nondefault_retained_file_count_keeps_only_the_latest_rotation() {
+    let f = fixture();
+    let key = "logging.retained_files";
+    write_config(&f, "[logging]\nmax_file_mb = 1\n");
+    drop(linguist_store::Store::open(&f.0.join("state")).unwrap());
+    let logs = f.0.join("state/logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    for marker in ["first rotation\n", "latest rotation\n"] {
+        let content = marker.repeat(1024 * 1024 / marker.len() + 1);
+        std::fs::write(logs.join("cli.jsonl"), &content).unwrap();
+        let out = cli(&f)
+            .args(["--set", &format!("{key}=2"), "cache", "status"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            std::fs::read_to_string(logs.join("cli.1.jsonl")).unwrap(),
+            content
+        );
+        assert!(!logs.join("cli.2.jsonl").exists());
+        let active = std::fs::read(logs.join("cli.jsonl")).unwrap();
+        assert_eq!(json(&active)["command"], "cache status");
+    }
+}
+
+#[test]
 fn unavailable_features_are_reported_or_refused_never_ignored() {
     let f = fixture();
     write_config(

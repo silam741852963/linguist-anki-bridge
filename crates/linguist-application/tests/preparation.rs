@@ -109,6 +109,55 @@ fn both_authored_workflows_preserve_raw_input_and_freeze_settings() {
     }
 }
 #[test]
+fn enabling_vocabulary_production_stores_comprehension_and_production_tasks() {
+    let mut f = Fixture::new();
+    f.settings.values.insert(
+        "learning.vocabulary.production".into(),
+        serde_json::json!(true),
+    );
+    let bytes = serde_json::to_vec(&input(Kind::Vocabulary)).unwrap();
+    let prepared = prepare_authored(&bytes, Kind::Vocabulary, &f.settings, &f.environment).unwrap();
+    let store = linguist_store::Store::read_only(&f.state()).unwrap();
+    let plan = store.revision(prepared.plan_id, 1).unwrap();
+    assert_eq!(
+        plan.documents[0].requested_tasks,
+        vec![
+            linguist_core::Task::Comprehension,
+            linguist_core::Task::Production
+        ]
+    );
+}
+#[test]
+fn enabling_vocabulary_spelling_stores_comprehension_and_spelling_tasks() {
+    let mut f = Fixture::new();
+    f.settings.values.insert(
+        "learning.vocabulary.spelling".into(),
+        serde_json::json!(true),
+    );
+    let bytes = serde_json::to_vec(&input(Kind::Vocabulary)).unwrap();
+    let prepared = prepare_authored(&bytes, Kind::Vocabulary, &f.settings, &f.environment).unwrap();
+    let store = linguist_store::Store::read_only(&f.state()).unwrap();
+    let plan = store.revision(prepared.plan_id, 1).unwrap();
+    assert_eq!(
+        plan.documents[0].requested_tasks,
+        vec![
+            linguist_core::Task::Comprehension,
+            linguist_core::Task::Spelling
+        ]
+    );
+}
+#[test]
+fn enabling_grammar_application_refuses_preparation_as_unavailable() {
+    let mut f = Fixture::new();
+    f.settings.values.insert(
+        "learning.grammar.application".into(),
+        serde_json::json!(true),
+    );
+    let bytes = serde_json::to_vec(&input(Kind::Grammar)).unwrap();
+    let error = prepare_authored(&bytes, Kind::Grammar, &f.settings, &f.environment).unwrap_err();
+    assert!(error.starts_with("CAPABILITY_UNAVAILABLE"), "{error}");
+}
+#[test]
 fn inline_authored_input_is_recoverable_as_normalized_values() {
     for kind in [Kind::Vocabulary, Kind::Grammar] {
         let f = Fixture::new();

@@ -814,7 +814,7 @@ fn commit_interval_paces_mutations_and_only_the_verified_native_adapter_is_accep
     let job = create(
         &mut s,
         JobMode::Apply,
-        &[("anki.commit_interval_seconds", serde_json::json!(0.2))],
+        &[("anki.commit_interval_seconds", serde_json::json!(0.5))],
     );
     let times = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = times.clone();
@@ -828,7 +828,7 @@ fn commit_interval_paces_mutations_and_only_the_verified_native_adapter_is_accep
     assert_eq!(times.len(), 3);
     for pair in times.windows(2) {
         assert!(
-            pair[1] - pair[0] >= std::time::Duration::from_millis(190),
+            pair[1] - pair[0] >= std::time::Duration::from_millis(490),
             "{:?}",
             pair[1] - pair[0]
         );

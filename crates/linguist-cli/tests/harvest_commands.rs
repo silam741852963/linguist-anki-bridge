@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 use std::process::Command;
 
-fn serve(listener: std::net::TcpListener) {
+fn serve(listener: std::net::TcpListener) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = requests.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
@@ -24,6 +26,7 @@ fn serve(listener: std::net::TcpListener) {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).unwrap();
             let request: Value = serde_json::from_slice(&body).unwrap();
+            recorded.lock().unwrap().push(request.clone());
             let result = match request["action"].as_str().unwrap() {
                 "getActiveProfile" => json!("Fixture"),
                 "findNotes" => {
@@ -51,6 +54,77 @@ fn serve(listener: std::net::TcpListener) {
             .unwrap();
         }
     });
+    requests
+}
+
+fn scan_with_setting(root: &std::path::Path, key: &str, value: &str) -> (Value, Vec<Value>) {
+    let config = root.join("config.toml");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    std::fs::write(
+        &config,
+        format!(
+            "{key}={value}\n[config]\nversion=2\n[anki]\nendpoint='http://{}'\n[storage]\nstate_dir='{1}/state'\ncache_dir='{1}/cache'\n[purposes.japanese_vocab]\nsource_deck='語彙'\n",
+            listener.local_addr().unwrap(),
+            root.display()
+        ),
+    )
+    .unwrap();
+    let requests = serve(listener);
+    let output = Command::new(env!("CARGO_BIN_EXE_linguist-anki-bridge"))
+        .env("HOME", "/tmp/lab-cli-test-no-home")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("LAB_CONFIG")
+        .args(["--output", "json", "--config", config.to_str().unwrap()])
+        .args(["harvest", "scan", "--purpose", "japanese_vocab"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let scan = serde_json::from_slice(&output.stdout).unwrap();
+    let requests = requests.lock().unwrap().clone();
+    (scan, requests)
+}
+
+#[test]
+fn a_nondefault_jmdict_path_loads_the_local_dictionary_for_scan() {
+    let root = std::env::temp_dir().join(format!("lab-harvest-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&root).unwrap();
+    let dictionary = root.join("jmdict.xml");
+    std::fs::write(
+        &dictionary,
+        "<JMdict><entry><k_ele><keb>毎朝</keb></k_ele><r_ele><reb>まいあさ</reb></r_ele></entry></JMdict>",
+    )
+    .unwrap();
+
+    let (scan, _) = scan_with_setting(
+        &root,
+        "harvest.jmdict_path",
+        &format!("'{}'", dictionary.display()),
+    );
+    assert_eq!(scan["jmdict_entries"], 1);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn disabling_known_in_all_decks_skips_the_all_decks_query() {
+    let root = std::env::temp_dir().join(format!("lab-harvest-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&root).unwrap();
+
+    let (scan, requests) = scan_with_setting(&root, "harvest.known_in_all_decks", "false");
+    assert_eq!(scan["deck_notes"], 2);
+    assert_eq!(scan["other_deck_notes"], 0);
+    let queries: Vec<_> = requests
+        .iter()
+        .filter(|request| request["action"] == "findNotes")
+        .map(|request| request["params"]["query"].as_str().unwrap())
+        .collect();
+    assert_eq!(queries, ["deck:\"語彙\""]);
+    assert!(!queries.contains(&"deck:*"));
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

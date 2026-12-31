@@ -809,6 +809,7 @@ fn preparation_query_and_deck_jobs_freeze_matches_without_content_reads() {
 #[test]
 fn preparation_concurrency_is_frozen_bounded_and_stop_drains_dispatched_items() {
     use std::io::{BufRead, Read, Write};
+    let lease_key = "jobs.lease_seconds";
     for (workers, policy, dispatched) in [
         (1, "stop", 1),
         (2, "stop", 2),
@@ -849,7 +850,7 @@ fn preparation_concurrency_is_frozen_bounded_and_stop_drains_dispatched_items() 
                     }
                 ),
                 "--set",
-                "jobs.lease_seconds=10",
+                &format!("{lease_key}=10"),
                 "--set",
                 "jobs.heartbeat_seconds=1",
                 "jobs",
@@ -950,15 +951,38 @@ fn preparation_concurrency_is_frozen_bounded_and_stop_drains_dispatched_items() 
                         )
                         .unwrap()
                     };
+                    let now_ms = || {
+                        let uptime = std::fs::read_to_string("/proc/uptime").unwrap();
+                        let seconds = uptime
+                            .split_whitespace()
+                            .next()
+                            .unwrap()
+                            .parse::<f64>()
+                            .unwrap();
+                        (seconds * 1000.0) as i64
+                    };
+                    let before_renewal_ms = now_ms();
                     let initial = expiry();
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-                    while expiry() <= initial {
+                    let renewed_expiry = loop {
+                        let current = expiry();
+                        if current > initial {
+                            break current;
+                        }
                         assert!(
                             std::time::Instant::now() < deadline,
                             "worker coordinator did not renew its lease during blocked reads"
                         );
                         std::thread::sleep(std::time::Duration::from_millis(5));
-                    }
+                    };
+                    let after_renewal_ms = now_ms();
+                    // Lease expiry uses system uptime; bracket the renewal in that clock.
+                    assert!(
+                        (before_renewal_ms + 10_000..=after_renewal_ms + 10_000)
+                            .contains(&renewed_expiry),
+                        "ten-second lease expiry {renewed_expiry} outside renewal window \
+                         {before_renewal_ms}..={after_renewal_ms}"
+                    );
                 }
                 if matches!(policy, "pause" | "cancel") {
                     let result = cli()
@@ -1500,6 +1524,23 @@ fn config_migrate_current_version_is_idempotent_and_unknown_version_is_rejected(
     assert!(String::from_utf8_lossy(&out.stderr).contains("UNSUPPORTED_CONFIG_VERSION"));
     std::fs::remove_dir_all(root).unwrap();
 }
+#[test]
+fn a_nondefault_browser_timeout_is_refused_as_unavailable() {
+    let out = cli()
+        .args(["--set", "browser.timeout_seconds=31", "config", "validate"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        report["unavailable_settings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|setting| setting["key"] == "browser.timeout_seconds")
+    );
+}
+
 #[test]
 fn config_validate_reports_local_resource_gaps_separately_from_settings_errors() {
     let root = std::env::temp_dir().join(format!("lab-config-resource-{}", uuid::Uuid::new_v4()));

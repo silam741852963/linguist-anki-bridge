@@ -195,6 +195,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_nondefault_busy_timeout_bounds_the_wait_for_a_locked_write() {
+        let mut settings = linguist_config::resolve(
+            &linguist_config::Registry::builtin(),
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        settings.values.insert(
+            "storage.sqlite_busy_timeout_ms".into(),
+            serde_json::json!(300),
+        );
+        let root = std::env::temp_dir().join(format!("lab-busy-{}", uuid::Uuid::new_v4()));
+        let previous_timeout = linguist_store::busy_timeout_ms();
+        configure(&settings);
+        let store = linguist_store::Store::open(&root);
+        linguist_store::set_busy_timeout_ms(previous_timeout);
+        let mut store = store.unwrap();
+        // The Store connection is private; observe its busy handler through a write.
+        let lock = rusqlite::Connection::open(root.join("state.sqlite3")).unwrap();
+        lock.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let started = std::time::Instant::now();
+        let error = store.publish_asset(b"asset", 5).unwrap_err();
+        let elapsed = started.elapsed();
+        lock.execute_batch("ROLLBACK").unwrap();
+        store.publish_asset(b"asset", 5).unwrap();
+        drop(lock);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+
+        assert!(error.contains("database is locked"), "{error}");
+        assert!(
+            elapsed >= std::time::Duration::from_millis(250),
+            "{elapsed:?}"
+        );
+        assert!(elapsed < std::time::Duration::from_secs(2), "{elapsed:?}");
+    }
+
+    #[test]
     fn color_and_progress_follow_settings() {
         assert!(color_decision("always", false, true));
         assert!(!color_decision("never", true, false));
@@ -212,6 +250,95 @@ mod tests {
         assert_eq!(
             redact("failed https://user:pw@example.org/x here"),
             "failed <redacted-url> here"
+        );
+    }
+
+    #[cfg(unix)]
+    fn assert_progress_is_suppressed(key: &str, value: serde_json::Value, test: &str) {
+        const CHILD: &str = "LAB_DIAGNOSTICS_PTY_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            assert!(std::io::stderr().is_terminal());
+            let mut settings = linguist_config::resolve(
+                &linguist_config::Registry::builtin(),
+                &linguist_config::ConfigFile::default(),
+                &linguist_config::ResolveOptions::default(),
+            )
+            .unwrap();
+            assert_ne!(settings.values[key], value);
+            configure(&settings);
+            progress("default progress");
+            settings.values.insert(key.to_owned(), value);
+            configure(&settings);
+            progress("suppressed progress");
+            return;
+        }
+
+        use std::io::Read;
+        use std::os::fd::FromRawFd;
+        use std::process::{Command, Stdio};
+
+        let (mut master, mut slave) = (-1, -1);
+        // SAFETY: openpty initializes both descriptors; optional arguments are null.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                )
+            },
+            0
+        );
+        // SAFETY: each successful openpty descriptor is owned exactly once.
+        let (mut master, slave) = unsafe {
+            (
+                std::fs::File::from_raw_fd(master),
+                std::fs::File::from_raw_fd(slave),
+            )
+        };
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(slave)
+            .status()
+            .unwrap();
+        let mut output = Vec::new();
+        let mut buffer = [0; 1024];
+        loop {
+            match master.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => output.extend_from_slice(&buffer[..n]),
+                // Linux PTY masters return EIO after the last slave closes.
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => break,
+                Err(error) => panic!("read stderr PTY: {error}"),
+            }
+        }
+        let output = String::from_utf8(output).unwrap();
+        assert!(status.success(), "{status}: {output}");
+        assert_eq!(output.replace("\r\n", "\n"), "… default progress\n");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_disabled_progress_setting_suppresses_interactive_progress() {
+        assert_progress_is_suppressed(
+            "output.progress",
+            serde_json::json!(false),
+            "diagnostics::tests::a_disabled_progress_setting_suppresses_interactive_progress",
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_quiet_setting_suppresses_interactive_progress() {
+        assert_progress_is_suppressed(
+            "output.quiet",
+            serde_json::json!(true),
+            "diagnostics::tests::a_quiet_setting_suppresses_interactive_progress",
         );
     }
 }

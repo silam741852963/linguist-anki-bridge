@@ -109,3 +109,69 @@ fn voicevox_builds_a_query_synthesizes_and_credits_the_character() {
             .starts_with("VOICEVOX_UNAVAILABLE")
     );
 }
+
+#[test]
+fn a_nondefault_speaker_sets_both_requests_and_credits_its_character() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for (expected, reply) in [
+            ("GET /version", br#""0.24.1""#.to_vec()),
+            (
+                "GET /speakers",
+                json!([
+                    {"name":"春日部つむぎ","styles":[{"id":8,"name":"ノーマル"}]},
+                    {"name":"波音リツ","styles":[{"id":9,"name":"ノーマル"}]}
+                ])
+                .to_string()
+                .into_bytes(),
+            ),
+            ("POST /audio_query?text=test&speaker=9", b"{}".to_vec()),
+            ("POST /synthesis?speaker=9", wav()),
+        ] {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(line.trim_end(), format!("{expected} HTTP/1.1"));
+            let mut length = 0usize;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                reply.len()
+            )
+            .unwrap();
+            stream.write_all(&reply).unwrap();
+        }
+    });
+    let mut settings = linguist_config::resolve(
+        &linguist_config::Registry::builtin(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    settings
+        .values
+        .insert("audio.voicevox.endpoint".into(), json!(endpoint));
+    settings
+        .values
+        .insert("audio.voicevox.speaker".into(), json!(9));
+
+    let synthesis = linguist_application::voicevox::synthesize("test", &settings).unwrap();
+    server.join().unwrap();
+    assert_eq!(
+        synthesis.voice_dataset.as_deref(),
+        Some("VOICEVOX:波音リツ")
+    );
+}

@@ -140,6 +140,20 @@ fn recognition_keeps_regions_provenance_and_untrusted_text_verbatim() {
 }
 
 #[test]
+fn a_nondefault_temp_directory_holds_the_engine_input() {
+    let fixture = Fixture::new(&tsv_body(&[]));
+    let mut settings = fixture.settings();
+    let directory = fixture.root.join("custom-tmp");
+    settings
+        .values
+        .insert("storage.temp_dir".into(), json!(directory));
+
+    recognize(&png(8, 8, 250), &settings, &env()).unwrap();
+
+    assert!(PathBuf::from(&fixture.args()[0]).starts_with(&directory));
+}
+
+#[test]
 fn cache_fingerprint_binds_source_settings_and_language_packs() {
     let fixture = Fixture::new(&tsv_body(&["5\t1\t1\t1\t1\t1\t0\t0\t3\t3\t90\tx"]));
     let settings = fixture.settings();

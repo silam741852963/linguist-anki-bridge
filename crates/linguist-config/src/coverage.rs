@@ -148,7 +148,6 @@ const DUP: &str = "crates/linguist-application/src/duplicate_candidates.rs";
 const MAPPING: &str = "crates/linguist-application/src/mapping.rs";
 const ARCHIVE: &str = "crates/linguist-application/src/source_archive.rs";
 const RECORDS: &str = "crates/linguist-core/src/records.rs";
-const REPAIR: &str = "crates/linguist-application/src/generation/repair.rs";
 
 pub const ROWS: &[Row] = &[
     c("anki.endpoint", ANKI),
@@ -343,7 +342,7 @@ pub const ROWS: &[Row] = &[
         "llm.prompts.kanji",
         "LLM kanji summaries",
     ),
-    c("llm.repair_attempts", REPAIR),
+    c("llm.repair_attempts", OLLAMA),
     c("llm.provider", AGENTS),
     c("llm.fallback", AGENTS),
     c("llm.quota_cooldown_seconds", AGENTS),

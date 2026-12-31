@@ -5694,3 +5694,48 @@ fn emit_prepared<T: serde::Serialize>(
     emit(result)?;
     Ok(if ready { 0 } else { 4 })
 }
+
+#[cfg(test)]
+mod package_limits_tests {
+    use super::package_limits;
+
+    fn settings() -> linguist_config::Effective {
+        linguist_config::resolve(
+            &linguist_config::Registry::builtin(),
+            &linguist_config::ConfigFile::default(),
+            &linguist_config::ResolveOptions::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_nondefault_verification_timeout_sets_the_package_deadline() {
+        let mut settings = settings();
+        settings.values.insert(
+            "backup.verify_timeout_seconds".into(),
+            serde_json::json!(30),
+        );
+        let request = package_limits(&settings).unwrap();
+        assert_eq!(request.timeout, std::time::Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_nondefault_collection_limit_caps_decoded_collection_bytes() {
+        let mut settings = settings();
+        settings
+            .values
+            .insert("backup.max_collection_gb".into(), serde_json::json!(1));
+        let request = package_limits(&settings).unwrap();
+        assert_eq!(request.max_collection_bytes, 1_073_741_824);
+    }
+
+    #[test]
+    fn a_nondefault_media_limit_caps_aggregate_decoded_media_bytes() {
+        let mut settings = settings();
+        settings
+            .values
+            .insert("backup.max_media_gb".into(), serde_json::json!(1));
+        let request = package_limits(&settings).unwrap();
+        assert_eq!(request.max_media_bytes, 1_073_741_824);
+    }
+}

@@ -527,6 +527,93 @@ fn settings() -> linguist_config::Effective {
 }
 
 #[test]
+fn a_nondefault_connect_timeout_bounds_a_stalled_tls_handshake() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}/stalled", listener.local_addr().unwrap())
+        .parse()
+        .unwrap();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let stalled = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut byte = [0];
+        stream.read_exact(&mut byte).unwrap();
+        assert_eq!(byte[0], 22, "the client must start a TLS handshake");
+        // Keep TCP open without replying to the TLS ClientHello.
+        let _ = held.recv_timeout(Duration::from_secs(8));
+    });
+    let mut config = settings();
+    config.values.insert(
+        "network.connect_timeout_seconds".into(),
+        serde_json::json!(1),
+    );
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(5),
+    );
+    config
+        .values
+        .insert("retry.read_attempts".into(), serde_json::json!(1));
+    config.values.insert(
+        "storage.cache_dir".into(),
+        serde_json::json!(std::env::temp_dir()),
+    );
+    let client = Reader::from_settings(
+        &config,
+        &Default::default(),
+        Service::Dictionary,
+        &[],
+        &[&url],
+    )
+    .unwrap()
+    .with_gates(gates());
+    let start = Instant::now();
+    let error = client.get(&url, &["application/json"]).unwrap_err();
+    let elapsed = start.elapsed();
+    drop(release);
+    stalled.join().unwrap();
+    assert_eq!(error, ReadError::Transport);
+    assert!(elapsed >= Duration::from_millis(800), "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
+#[test]
+fn a_nondefault_request_timeout_refuses_retry_after_beyond_its_deadline() {
+    let server = Server::start(vec![response(
+        "429 Too Many Requests",
+        "Retry-After: 10\r\n",
+        "",
+    )]);
+    let mut config = settings();
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(1),
+    );
+    config.values.insert(
+        "storage.cache_dir".into(),
+        serde_json::json!(std::env::temp_dir()),
+    );
+    let client = Reader::from_settings(
+        &config,
+        &Default::default(),
+        Service::Dictionary,
+        &[],
+        &[&server.url],
+    )
+    .unwrap()
+    .with_gates(gates());
+    let start = Instant::now();
+    assert_eq!(
+        client.get(&server.url, &["application/json"]).unwrap_err(),
+        ReadError::Deadline
+    );
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
 fn settings_select_offline_cache_proxy_and_endpoint_policy() {
     use serde_json::json;
     let root = std::env::temp_dir().join(format!("lab-provider-settings-{}", uuid::Uuid::new_v4()));
@@ -624,4 +711,142 @@ fn settings_select_offline_cache_proxy_and_endpoint_policy() {
     );
     server.requests();
     let _ = std::fs::remove_dir_all(root);
+}
+
+// Build real consumers from Effective values while keeping fixture responses disposable.
+fn paced_reader(
+    config: &linguist_config::Effective,
+    service: Service,
+    url: &url::Url,
+    shared: &'static Gates,
+) -> Reader {
+    Reader::from_settings(config, &Default::default(), service, &[], &[url])
+        .unwrap()
+        .with_gates(shared)
+}
+
+fn pacing_settings() -> linguist_config::Effective {
+    let mut config = settings();
+    config.values.insert(
+        "storage.cache_dir".into(),
+        serde_json::json!(std::env::temp_dir()),
+    );
+    config
+        .values
+        .insert("cache.ttl_hours".into(), serde_json::json!(0));
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(1),
+    );
+    config
+}
+
+fn assert_interval_refuses_a_second_read(service: Service, key: &str) {
+    let server = Server::start(vec![json("{}")]);
+    let mut config = pacing_settings();
+    config.values.insert(key.into(), serde_json::json!(60));
+    // The default interval fits this budget; the configured interval does not.
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(2),
+    );
+    config
+        .values
+        .insert("retry.read_attempts".into(), serde_json::json!(1));
+    let client = paced_reader(&config, service, &server.url, gates());
+    assert_eq!(
+        client
+            .get(&server.url, &["application/json"])
+            .unwrap()
+            .bytes,
+        b"{}"
+    );
+    assert_eq!(
+        client.get(&server.url, &["application/json"]).unwrap_err(),
+        ReadError::Deadline
+    );
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
+fn a_nondefault_kanji_interval_refuses_a_second_same_origin_read() {
+    assert_interval_refuses_a_second_read(Service::Kanji, "services.kanji.min_interval_seconds");
+}
+
+#[test]
+fn a_nondefault_image_interval_refuses_a_second_same_origin_read() {
+    assert_interval_refuses_a_second_read(Service::Image, "services.image.min_interval_seconds");
+}
+
+#[test]
+fn a_nondefault_tts_interval_refuses_a_second_same_origin_read() {
+    assert_interval_refuses_a_second_read(Service::Tts, "services.tts.min_interval_seconds");
+}
+
+fn assert_two_reads_can_overlap(service: Service, key: &str) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url: url::Url = format!("http://{}/held", listener.local_addr().unwrap())
+        .parse()
+        .unwrap();
+    let (arrived, arrival) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let slow = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            stream.read_exact(&mut byte).unwrap();
+            request.push(byte[0]);
+        }
+        arrived.send(()).unwrap();
+        let _ = held.recv_timeout(Duration::from_secs(8));
+        let _ = stream.write_all(json("{}").as_bytes());
+    });
+    let mut config = pacing_settings();
+    config.values.insert(key.into(), serde_json::json!(2));
+    config.values.insert(
+        format!("services.{}.min_interval_seconds", service.name()),
+        serde_json::json!(0),
+    );
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(5),
+    );
+    let shared = gates();
+    let first = paced_reader(&config, service, &url, shared);
+    let holder = std::thread::spawn(move || first.get(&url, &["application/json"]));
+    arrival.recv_timeout(Duration::from_secs(3)).unwrap();
+    let other = Server::start(vec![json("{}")]);
+    config.values.insert(
+        "network.request_timeout_seconds".into(),
+        serde_json::json!(1),
+    );
+    let result =
+        paced_reader(&config, service, &other.url, shared).get(&other.url, &["application/json"]);
+    let first_remains_blocked = !holder.is_finished();
+    drop(release);
+    let first_result = holder.join().unwrap();
+    slow.join().unwrap();
+    assert_eq!(result.unwrap().bytes, b"{}");
+    assert!(first_remains_blocked);
+    assert!(first_result.is_ok());
+    assert_eq!(other.requests().len(), 1);
+}
+
+#[test]
+fn a_nondefault_dictionary_concurrency_allows_a_second_read_while_the_first_is_held() {
+    assert_two_reads_can_overlap(Service::Dictionary, "services.dictionary.concurrency");
+}
+
+#[test]
+fn a_nondefault_kanji_concurrency_allows_a_second_read_while_the_first_is_held() {
+    assert_two_reads_can_overlap(Service::Kanji, "services.kanji.concurrency");
+}
+
+#[test]
+fn a_nondefault_image_concurrency_allows_a_second_read_while_the_first_is_held() {
+    assert_two_reads_can_overlap(Service::Image, "services.image.concurrency");
 }

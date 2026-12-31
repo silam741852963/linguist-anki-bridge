@@ -40,6 +40,16 @@ fn fixture() -> Fixture {
 }
 
 fn cli(f: &Fixture) -> Command {
+    cli_with_scratch(
+        f,
+        &format!(
+            "backup.verify_scratch_dir={}",
+            f.0.join("scratch").display()
+        ),
+    )
+}
+
+fn cli_with_scratch(f: &Fixture, scratch_override: &str) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_linguist-anki-bridge"));
     c.args(["--output", "json"]);
     c.env_clear();
@@ -48,10 +58,7 @@ fn cli(f: &Fixture) -> Command {
         "--set",
         &format!("storage.state_dir={}", f.0.join("state").display()),
         "--set",
-        &format!(
-            "backup.verify_scratch_dir={}",
-            f.0.join("scratch").display()
-        ),
+        scratch_override,
     ]);
     c
 }
@@ -67,6 +74,10 @@ fn collection() -> Vec<u8> {
 }
 
 fn package() -> Vec<u8> {
+    package_with_empty_media(vec![])
+}
+
+fn package_with_empty_media(entries: Vec<MediaEntry>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -80,8 +91,12 @@ fn package() -> Vec<u8> {
         &zstd::encode_all(collection().as_slice(), 0).unwrap(),
     );
     entry("collection.anki2", &collection());
-    let map = MediaEntries { entries: vec![] }.encode_to_vec();
+    let media_count = entries.len();
+    let map = MediaEntries { entries }.encode_to_vec();
     entry("media", &zstd::encode_all(map.as_slice(), 0).unwrap());
+    for index in 0..media_count {
+        entry(&index.to_string(), &zstd::encode_all(&[][..], 0).unwrap());
+    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -168,6 +183,139 @@ fn stored_checkpoint(f: &Fixture) -> (Uuid, PathBuf) {
 fn json(out: &std::process::Output) -> serde_json::Value {
     assert!(out.status.success(), "{out:?}");
     serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn a_nondefault_scope_is_reported_in_the_create_preview() {
+    let f = fixture();
+    let key = "backup.scope";
+    let preview = json(
+        &cli(&f)
+            .args([
+                "--set",
+                &format!("{key}=collection"),
+                "backup",
+                "create",
+                "--scope",
+                "affected",
+                "--output",
+            ])
+            .arg(f.0.join("out/new.colpkg"))
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(preview["configured_scope_preference"], "collection");
+}
+
+#[test]
+fn a_nondefault_package_limit_refuses_an_oversized_file() {
+    let f = fixture();
+    let key = "backup.max_package_gb";
+    let file = f.0.join("out/oversized.colpkg");
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len((1 << 30) + 1)
+        .unwrap();
+    let out = cli(&f)
+        .args(["--set", &format!("{key}=1"), "backup", "inspect"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("CHECKPOINT_FILE_INVALID"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_nondefault_media_map_limit_refuses_an_oversized_decoded_map() {
+    let f = fixture();
+    let key = "backup.max_media_map_mb";
+    let entries = (0..3706)
+        .map(|index| MediaEntry {
+            name: format!("{index:0255}"),
+            size: 0,
+            sha1: <sha1::Sha1 as sha1::Digest>::digest([]).to_vec(),
+        })
+        .collect::<Vec<_>>();
+    let map_size = MediaEntries {
+        entries: entries.clone(),
+    }
+    .encoded_len();
+    assert!(((1 << 20) + 1..(1 << 20) + 1024).contains(&map_size));
+    let file = f.0.join("out/media-map.colpkg");
+    std::fs::write(&file, package_with_empty_media(entries)).unwrap();
+    json(
+        &cli(&f)
+            .args(["backup", "inspect"])
+            .arg(&file)
+            .output()
+            .unwrap(),
+    );
+    let out = cli(&f)
+        .args(["--set", &format!("{key}=1"), "backup", "inspect"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("CHECKPOINT_CONTENT_LIMIT"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_nondefault_entry_limit_refuses_a_five_entry_package() {
+    let f = fixture();
+    let key = "backup.max_entries";
+    let file = f.0.join("out/five-entries.colpkg");
+    std::fs::write(
+        &file,
+        package_with_empty_media(vec![MediaEntry {
+            name: "empty.txt".into(),
+            size: 0,
+            sha1: <sha1::Sha1 as sha1::Digest>::digest([]).to_vec(),
+        }]),
+    )
+    .unwrap();
+    json(
+        &cli(&f)
+            .args(["backup", "inspect"])
+            .arg(&file)
+            .output()
+            .unwrap(),
+    );
+    let out = cli(&f)
+        .args(["--set", &format!("{key}=4"), "backup", "inspect"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("CHECKPOINT_ENTRY_COUNT_INVALID"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_nondefault_scratch_directory_is_used_for_inspection() {
+    let f = fixture();
+    let key = "backup.verify_scratch_dir";
+    let file = f.0.join("out/file.colpkg");
+    std::fs::write(&file, package()).unwrap();
+    let missing = f.0.join("missing-scratch");
+    let out = cli_with_scratch(&f, &format!("{key}={}", missing.display()))
+        .args(["backup", "inspect"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("CHECKPOINT_SCRATCH_DIR_UNAVAILABLE"),
+        "{out:?}"
+    );
+    assert!(!missing.exists());
 }
 
 #[test]
