@@ -123,7 +123,14 @@ impl JishoClient {
                     .push(query);
             }
             Provider::Cambridge => {
-                url = crate::cambridge::request_url(query).map_err(|_| ReadError::Policy)?;
+                // Same origin as the entry pages: crate::cambridge::SEARCH in production.
+                url = self
+                    .endpoint
+                    .join("/search/direct/")
+                    .map_err(|_| ReadError::Policy)?;
+                url.query_pairs_mut()
+                    .append_pair("datasetsearch", "english")
+                    .append_pair("q", query);
             }
         }
         let accept: &[&str] = if self.provider == Provider::Cambridge {
@@ -131,7 +138,20 @@ impl JishoClient {
         } else {
             &["application/json"]
         };
-        let fetched = self.reader.get(&url, accept)?;
+        let fetched = match self.reader.get(&url, accept) {
+            // Cambridge's search answers 403 to some queries ("B.C."), while
+            // its entry path for the same query redirects to the entry.
+            Err(ReadError::Http(403)) if self.provider == Provider::Cambridge => {
+                let mut entry = self.endpoint.clone();
+                entry
+                    .path_segments_mut()
+                    .map_err(|_| ReadError::Policy)?
+                    .pop_if_empty()
+                    .push(query);
+                self.reader.get(&entry, accept)?
+            }
+            fetched => fetched?,
+        };
         // Cambridge redirects unknown words to its home page: not found.
         let path = fetched.final_url.path();
         if self.provider == Provider::Cambridge
@@ -209,6 +229,28 @@ mod tests {
             "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n{headers}\r\n{body}",
             body.len()
         )
+    }
+    #[test]
+    fn a_cambridge_search_refused_falls_back_to_the_entry_path() {
+        let (mut client, server) = fixture(
+            Provider::Cambridge,
+            vec![
+                response("403 Forbidden", "", ""),
+                response("200 OK", "Content-Type: text/html\r\n", "<html></html>"),
+            ],
+        );
+        client.endpoint = url::Url::parse(&format!(
+            "http://{}/dictionary/english/",
+            client.endpoint.host_str().unwrap().to_owned()
+                + ":"
+                + &client.endpoint.port().unwrap().to_string()
+        ))
+        .unwrap();
+        let en: Language = "en".to_owned().try_into().unwrap();
+        assert!(client.lookup("B.C.", &en, 10).unwrap().entries.is_empty());
+        let requests = server.join().unwrap();
+        assert!(requests[0].starts_with("GET /search/direct/?datasetsearch=english&q=B.C."));
+        assert!(requests[1].starts_with("GET /dictionary/english/B.C. "));
     }
     fn ja() -> Language {
         "ja".to_owned().try_into().unwrap()

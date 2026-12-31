@@ -4,6 +4,8 @@
 
 Faster campaigns.
 
+- Review: a Japanese name that Jisho lists with no reading (浅草, 木曽川, 幕張インターナショナルスクール) offers its sense, and the note's own kana reading (or a pronunciation written all in kana) stands; such notes had no sense to choose and were left on the old note type (WP-24 4026, 4027, 4030).
+- Dictionary: when Cambridge's search answers 403 to a query (it refuses "B.C." but not "a.m."), the entry page for the same query is read instead; "B.C." failed every prepare with `PROVIDER_READ_Http(403)` (WP-24 4004, 4021, 4024).
 - Review: a one-kana word (the particles が, と) counts as used by a sentence holding it, and a large-number unit (万, 億, 兆, 京) written right after its number (一兆円, 5兆) stands alone; every example of these was dropped (WP-24 3999, 4000, 4003).
 - Campaign: a drafted note whose word now names several words (意志/意思, rewritten after selection) is asked to be split instead of being drafted whole and deferred with no examples (WP-24 4014, 4017).
 - Review: an example of a pattern written with 〜 (せっかく～～のに, 別に～～ない) counts as using it when the pattern's parts come in that order; the whole pattern never stands in a sentence, so every example was dropped (WP-24 3659, 3677).

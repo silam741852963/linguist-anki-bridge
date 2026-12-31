@@ -205,9 +205,12 @@ pub fn decision_templates(document: &crate::LearningDocument, issue: &Issue) -> 
                 if key_counts.get(sense.key.as_str()) != Some(&1) {
                     continue;
                 }
+                // A Japanese name entry (浅草, 木曽川) lists no reading; the
+                // note's own reading stands (WP-24 4026).
                 if readings.is_empty()
-                    && document.target_language.as_str().split('-').next() == Some("en")
-                    && vocab.reading.is_empty()
+                    && (document.target_language.as_str().split('-').next() == Some("en")
+                        && vocab.reading.is_empty()
+                        || name_without_reading(entry, &own_reading(vocab)))
                 {
                     choices.push(ReviewChoice::Sense(sense.key.clone()));
                 } else {
@@ -498,6 +501,9 @@ pub fn resolve(
                             .into(),
                     ));
                 }
+            } else if readings.is_empty() && name_without_reading(entry, &own_reading(vocab)) {
+                // The note's own reading stands.
+                vocab.reading = own_reading(vocab);
             } else if vocab.reading.is_empty() {
                 if readings.len() != 1 {
                     return Err(ContractError("CAPABILITY_UNAVAILABLE: multiple dictionary readings require a typed reading selection".into()));
@@ -1239,6 +1245,43 @@ pub fn dictionary_form(vocab: &crate::Vocabulary) -> String {
 /// The readings `entry` gives `expression`, in the dictionary's order: its
 /// first is its main one (WP-24 453: 翌年 is よくねん before よくとし; sorted
 /// by kana, the policy took よくとし from a note that listed both).
+/// The note's own reading: its reading, or else a pronunciation written
+/// all in kana (the old Picture Words notes keep it there).
+fn own_reading(vocab: &crate::Vocabulary) -> String {
+    let pronunciation = vocab.pronunciation.trim();
+    if !vocab.reading.is_empty() {
+        vocab.reading.clone()
+    } else if !pronunciation.is_empty()
+        && pronunciation
+            .chars()
+            .all(|c| matches!(c, '\u{3041}'..='\u{309F}' | '\u{30A0}'..='\u{30FF}'))
+    {
+        pronunciation.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// A dictionary entry that lists no reading for any of its forms (Jisho's
+/// place and school names), on a note that has its own reading.
+pub(crate) fn name_without_reading(entry: &crate::DictionaryEntry, reading: &str) -> bool {
+    !reading.is_empty()
+        && entry.readings.is_empty()
+        && entry
+            .metadata
+            .get("written_form_pairs_json")
+            .and_then(|values| values.first())
+            .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(json).ok())
+            .is_some_and(|pairs| {
+                pairs.iter().all(|pair| {
+                    pair.get("reading")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .is_empty()
+                })
+            })
+}
+
 pub fn dictionary_readings(
     entry: &crate::DictionaryEntry,
     expression: &str,

@@ -1634,3 +1634,69 @@ fn a_framed_expression_shows_and_spells_its_head_word() {
         rendered.fields["UsageExamples"]
     );
 }
+
+#[test]
+fn a_japanese_name_without_a_dictionary_reading_offers_its_sense() {
+    // WP-24 4026: Jisho lists 浅草 as {"word":"浅草"} with no reading.
+    let mut doc = vocabulary();
+    let entry = DictionaryEntry {
+        provider: "jisho-api-v1".into(),
+        source_url: "https://jisho.org/word/x".into(),
+        language: doc.target_language.clone(),
+        forms: vec!["浅草".into()],
+        readings: vec![],
+        senses: vec![Sense {
+            key: "lab-jcs-v1:jisho-sense:asakusa".into(),
+            definitions: vec!["Asakusa".into()],
+            labels: vec!["Place".into()],
+            examples: vec![],
+        }],
+        metadata: [(
+            "written_form_pairs_json".to_string(),
+            vec![r#"[{"word":"浅草"}]"#.to_string()],
+        )]
+        .into_iter()
+        .collect(),
+        related_entries: vec![],
+    };
+    if let LearningContent::Vocabulary(v) = &mut doc.content {
+        v.expression = "浅草".into();
+        v.reading = "あさくさ".into();
+        v.dictionary = vec![entry];
+    }
+    let issue = validation::validate(&doc)
+        .into_iter()
+        .find(|i| i.code == "DICTIONARY_SENSE_REVIEW")
+        .unwrap();
+    assert!(
+        linguist_core::review::decision_templates(&doc, &issue)
+            .contains(&linguist_core::records::ReviewChoice::Sense("lab-jcs-v1:jisho-sense:asakusa".into()))
+    );
+    // An old note keeps its kana in the pronunciation.
+    if let LearningContent::Vocabulary(v) = &mut doc.content {
+        v.reading.clear();
+        v.pronunciation = "あさくさ".into();
+    }
+    assert!(!linguist_core::review::decision_templates(&doc, &issue).is_empty());
+    // A decided name sense closes the issue with the note's reading.
+    let mut decided = doc.clone();
+    if let LearningContent::Vocabulary(v) = &mut decided.content {
+        v.reading = "あさくさ".into();
+        v.sense_key = "lab-jcs-v1:jisho-sense:asakusa".into();
+        v.meaning = "Asakusa".into();
+    }
+    decided.reviews.push(linguist_core::records::ReviewDecision {
+        id: uuid::Uuid::new_v4(),
+        issue_id: issue.id.clone(),
+        input_digest: decided.semantic_digest().unwrap(),
+        actor: "test".into(),
+        created_at: "2026-12-31T00:00:00Z".into(),
+        choice: linguist_core::records::ReviewChoice::Sense("lab-jcs-v1:jisho-sense:asakusa".into()),
+    });
+    assert!(!validation::validate(&decided).iter().any(|i| i.id == issue.id));
+    // Without the note's own reading there is nothing to stand on.
+    if let LearningContent::Vocabulary(v) = &mut doc.content {
+        v.pronunciation = "/ɑːsəˈkuːsə/".into();
+    }
+    assert!(linguist_core::review::decision_templates(&doc, &issue).is_empty());
+}
