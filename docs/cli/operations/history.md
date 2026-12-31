@@ -30,7 +30,7 @@ Inputs: Optional --apply; conflict decisions bound to current digest.
 Effects: Preview or journaled restore.
 
 1. Run ALG-RESTORE preview/conflict checks.
-2. With --apply create or resume restore journal and execute guarded effects. Imported legacy snapshots lacking verifiable binding/post-state are inspect/export only; no force fallback.
+2. With --apply create or resume restore journal and execute guarded effects. Imported legacy snapshots lacking verifiable binding/post-state are inspect/export only; no force fallback. After a session change in the same collection, resume sends no mutations: it adopts proven effects or closes unsent/proven-absent work. A committed restore finishes locally from its stored receipt. If closed, preview again and supply a fresh `--decision` for further writes. Unknown effects without proof and notes studied or edited after the restore landed remain in recovery; resume before studying. Closed partial restores remain listed as pending.
 
 Result/failure: Restore receipt or needs_recovery; later study preserved. The shared wrapper supplies typed errors and leaves durable evidence for any started effect.
 

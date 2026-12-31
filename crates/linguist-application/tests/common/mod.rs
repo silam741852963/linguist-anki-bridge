@@ -497,6 +497,7 @@ pub struct Anki {
     pub media_mutations: usize,
     pub next_id: i64,
     pub owners: u64,
+    pub note_reads: usize,
     pub ended: u64,
     pub state_db: PathBuf,
     pub lock: Option<rusqlite::Connection>,
@@ -609,6 +610,7 @@ impl Anki {
             media_mutations: 0,
             next_id: 9000,
             owners: 0,
+            note_reads: 0,
             ended: 0,
             state_db: s.root.join("state").join("state.sqlite3"),
             lock: None,
@@ -966,6 +968,7 @@ impl ApplyPort for Anki {
         Ok(())
     }
     fn note(&mut self, id: i64) -> Result<Option<ObservedNote>, String> {
+        self.note_reads += 1;
         Ok(self.notes.get(&id).cloned())
     }
     fn notes_tagged(&mut self, tag: &str) -> Result<Vec<ObservedNote>, String> {
@@ -1228,6 +1231,17 @@ pub fn checkpoint_for_group(
     now_ms: u64,
     group: Option<Uuid>,
 ) -> Uuid {
+    checkpoint_for_binding(s, notes, models, now_ms, group, binding())
+}
+
+pub fn checkpoint_for_binding(
+    s: &mut Setup,
+    notes: &[&ObservedNote],
+    models: &[i64],
+    now_ms: u64,
+    group: Option<Uuid>,
+    binding: CollectionBinding,
+) -> Uuid {
     let mut note_ids: Vec<i64> = notes.iter().map(|n| n.id).collect();
     note_ids.sort();
     let mut cards: Vec<ScopeCard> = notes
@@ -1268,7 +1282,7 @@ pub fn checkpoint_for_group(
         &s.token,
         &mut ScopedExporter(scope.clone()),
         CheckpointRequest {
-            binding: binding(),
+            binding,
             scope,
             preference: ScopePreference::Affected,
             output: s.root.join("out").join(format!("{tag}.colpkg")),

@@ -2295,13 +2295,22 @@ pub(crate) fn observed_failure(journal: &mut Journal, index: usize, reason: &str
     } else {
         ""
     };
+    let detail = if reason == "session_changed" {
+        "restore session changed and read-back shows no change; no effect was resent".to_string()
+    } else {
+        format!(
+            "native refused the effect ({reason}) and read-back shows no change; earlier verified effects remain{advice}"
+        )
+    };
     journal.advance(|j| {
         j.steps[index].state = StepState::ObservedFailure;
         j.steps[index].observed_digest = digest;
-        let only_failures = j
-            .steps
-            .iter()
-            .all(|s| matches!(s.state, StepState::IntentRecorded | StepState::ObservedFailure));
+        let only_failures = j.steps.iter().all(|s| {
+            matches!(
+                s.state,
+                StepState::IntentRecorded | StepState::ObservedFailure
+            )
+        });
         j.state = if only_failures {
             OperationState::FailedBeforeWrite
         } else {
@@ -2313,9 +2322,7 @@ pub(crate) fn observed_failure(journal: &mut Journal, index: usize, reason: &str
             } else {
                 "APPLY_KNOWN_PARTIAL"
             },
-            format!(
-                "native refused the effect ({reason}) and read-back shows no change; earlier verified effects remain{advice}"
-            ),
+            detail,
         ));
     })
 }
@@ -2731,6 +2738,13 @@ fn mark_unknown_if_started(journal: &mut Journal, index: usize, state: StepState
     Ok(())
 }
 
+/// Whether reconciliation may send collection mutations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sends {
+    Allowed,
+    Never,
+}
+
 /// ALG-RECONCILE over every unverified step of one journal. Without `apply`
 /// it only classifies the first unresolved step. Returns the findings and
 /// whether the journal stopped before every step was verified.
@@ -2740,6 +2754,7 @@ pub(crate) fn reconcile_steps(
     context: &Context,
     apply: bool,
     trusted_lineage: bool,
+    sends: Sends,
 ) -> Result<(Vec<StepFinding>, bool)> {
     let mut findings = Vec::new();
     for index in 0..context.steps.len() {
@@ -2748,6 +2763,20 @@ pub(crate) fn reconcile_steps(
             continue;
         }
         if state == StepState::ObservedFailure {
+            return Ok((findings, true));
+        }
+        if sends == Sends::Never && state == StepState::IntentRecorded {
+            journal.advance(|j| {
+                j.state = if j.steps.iter().any(|s| s.state == StepState::Verified) {
+                    OperationState::NeedsRecovery
+                } else {
+                    OperationState::FailedBeforeWrite
+                };
+                j.issues.push(issue(
+                    "RESTORE_SESSION_CLOSED",
+                    "unsent restore work closed after a session change; preview a new restore",
+                ));
+            })?;
             return Ok((findings, true));
         }
         let (status, readback, evidence, action) =
@@ -2779,6 +2808,10 @@ pub(crate) fn reconcile_steps(
             }
             ("resubmit_same_uuid", _) => {
                 mark_unknown_if_started(journal, index, state)?;
+                if sends == Sends::Never {
+                    observed_failure(journal, index, "session_changed")?;
+                    return Ok((findings, true));
+                }
                 // Durable record of the resubmission before dispatch; the
                 // native ledger deduplicates the same UUID and payload.
                 journal.note_issue(
@@ -2983,8 +3016,14 @@ pub fn reconcile(
         version,
         recovery: reconcile_command(request.operation_id),
     };
-    let (findings, stopped) =
-        reconcile_steps(&mut journal, port, &context, request.apply, trusted_lineage)?;
+    let (findings, stopped) = reconcile_steps(
+        &mut journal,
+        port,
+        &context,
+        request.apply,
+        trusted_lineage,
+        Sends::Allowed,
+    )?;
     let mut outcome_note = intent.note_id;
     let mut receipt_digest = None;
     if !stopped {

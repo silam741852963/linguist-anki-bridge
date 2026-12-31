@@ -319,6 +319,25 @@ fn managed_model(store: &Store, target: Uuid) -> Result<ManagedModel> {
         .ok_or_else(|| "RESTORE_TARGET_CORRUPT".into())
 }
 
+// Unsent steps have no effect; only verified media may survive a closed restore.
+fn closed_safely(journal: &OperationJournal) -> bool {
+    journal.state == OperationState::NeedsRecovery
+        && journal.steps.iter().all(|step| {
+            matches!(
+                step.state,
+                StepState::IntentRecorded | StepState::ObservedFailure
+            ) || (step.state == StepState::Verified && step.action == "store_media")
+        })
+        && (journal
+            .steps
+            .iter()
+            .any(|step| step.state == StepState::ObservedFailure)
+            || journal
+                .issues
+                .iter()
+                .any(|issue| issue.code == "RESTORE_SESSION_CLOSED"))
+}
+
 /// An earlier restore journal for this target that must be resumed rather
 /// than replaced.
 fn unresolved_restore(store: &Store, target: &OperationJournal) -> Result<Option<Uuid>> {
@@ -328,9 +347,7 @@ fn unresolved_restore(store: &Store, target: &OperationJournal) -> Result<Option
                 let finished = match version.journal.state {
                     OperationState::FailedBeforeWrite | OperationState::Superseded => true,
                     OperationState::Committed => target.state == OperationState::Restored,
-                    // Only verified media and a proven native refusal: a new
-                    // restore may supersede it; the media stays.
-                    _ => apply::superseded_safely(&version.journal),
+                    _ => closed_safely(&version.journal),
                 };
                 if !finished {
                     return Ok(Some(record.operation_id));
@@ -1561,7 +1578,19 @@ fn outcome(
         receipt,
         kept_created_notes: vec![],
         issues: journal.version.journal.issues.clone(),
-        next_command: unresolved.then(|| restore_command(snapshot)),
+        next_command: if (state == OperationState::FailedBeforeWrite
+            && journal
+                .version
+                .journal
+                .issues
+                .iter()
+                .any(|issue| issue.code == "RESTORE_RESUMED_NEW_SESSION"))
+            || closed_safely(&journal.version.journal)
+        {
+            Some(format!("snapshots restore {snapshot}"))
+        } else {
+            unresolved.then(|| restore_command(snapshot))
+        },
     })
 }
 
@@ -1601,33 +1630,69 @@ fn resume(
     if !same_collection(&binding, &current) {
         return Err("RESTORE_IDENTITY_MISMATCH: profile, path, bridge or lineage changed".into());
     }
-    if binding.session_epoch != current.session_epoch {
-        return Err(format!(
-            "RESTORE_SESSION_CHANGED: restore journal {operation} was started in another collection session; rebinding a restore journal is unsupported, inspect it with `recover inspect` and resolve it manually"
-        ));
-    }
+    let changed = binding.session_epoch != current.session_epoch;
     let approval = version.journal.approval_digest.clone();
-    let owner = port.begin(&current, &approval)?;
-    let context = restore_context(&intent, current, approval, owner.clone(), operation);
+    let committed = version.journal.state == OperationState::Committed;
+    if committed && store.restore_receipt(operation)?.is_none() {
+        return Err("RESTORE_RECEIPT_MISSING".into());
+    }
+    let owner = if committed {
+        None
+    } else {
+        Some(port.begin(&current, &approval)?)
+    };
+    let context = restore_context(
+        &intent,
+        current,
+        approval,
+        owner.clone().unwrap_or(OwnerToken {
+            token: Uuid::nil(),
+            fence: 0,
+        }),
+        operation,
+    );
     let mut journal = Journal {
         store,
         version,
         recovery: restore_command(snapshot),
     };
-    let committed = journal.version.journal.state == OperationState::Committed;
+    if changed && !committed {
+        journal.note_issue(
+            "RESTORE_RESUMED_NEW_SESSION",
+            format!(
+                "restore session {} resumed in session {}; collection mutations disabled",
+                binding.session_epoch, context.binding.session_epoch,
+            ),
+        )?;
+    }
     let stopped = if committed {
         false
     } else {
-        match apply::reconcile_steps(&mut journal, port, &context, true, true) {
+        match apply::reconcile_steps(
+            &mut journal,
+            port,
+            &context,
+            true,
+            true,
+            if changed {
+                apply::Sends::Never
+            } else {
+                apply::Sends::Allowed
+            },
+        ) {
             Ok((_, stopped)) => stopped,
             Err(code) => {
-                let _ = port.end(&owner);
+                if let Some(owner) = &owner {
+                    let _ = port.end(owner);
+                }
                 return Err(code);
             }
         }
     };
     let finished = (!stopped).then(|| finalize(&mut journal, port, &context, &intent, target));
-    let _ = port.end(&owner);
+    if let Some(owner) = &owner {
+        let _ = port.end(owner);
+    }
     outcome(journal, snapshot, target, true, finished)
 }
 
@@ -1708,7 +1773,6 @@ pub fn rollback_group(
             "RESTORE_IDENTITY_MISMATCH",
             "APPLY_LOCAL_DURABILITY_FAILED",
             "LEASE_",
-            "RESTORE_SESSION_CHANGED",
         ]
         .iter()
         .any(|prefix| code.starts_with(prefix)));

@@ -768,13 +768,37 @@ fn revamp_workflow(
     s.desktop.study(note_id);
     let studied = s.desktop.note(note_id);
     assert_eq!(studied["cards"][0]["review_count"], 3);
-    let (code, restored, stderr) = s.restore(&snapshot, |decision, live| {
+    let session_fault = match name {
+        "restore_session_change_after_effect" => Some("after_effect"),
+        "restore_session_change_before_running" => Some("before_running"),
+        _ => None,
+    };
+    if let Some(point) = session_fault {
+        s.desktop
+            .arm(json!({"point": point, "action": "crash", "variant": "restore_note"}));
+    }
+    let (mut code, mut restored, mut stderr) = s.restore(&snapshot, |decision, live| {
         decision["accept_schema_change"] = json!(!live["model"].is_null());
         if let Some(field) = edit_after_apply {
             decision["fields"] = json!({field: {"choice": "original"}});
         }
         assert_eq!(live["blockers"], json!([]), "{live}");
     });
+    if let Some(point) = session_fault {
+        assert_ne!(code, 0, "{stderr} {restored}");
+        s.desktop.wait_for_exit();
+        s.desktop.restart();
+        (code, restored, stderr) = s.cli(&["snapshots", "restore", &snapshot, "--apply"]);
+        if point == "before_running" {
+            assert_eq!(
+                restored["restore"]["state"], "failed_before_write",
+                "{stderr} {restored}"
+            );
+            (code, restored, stderr) = s.restore(&snapshot, |decision, _| {
+                decision["accept_schema_change"] = json!(true);
+            });
+        }
+    }
     assert_eq!(code, 0, "{stderr} {restored}");
     assert_eq!(
         restored["restore"]["target_state"], "restored",
@@ -2461,4 +2485,24 @@ fn restore_undone_by_replacement_can_be_restored_again() {
         &[("SenseKey", "eat-food")],
         None,
     );
+}
+
+#[test]
+#[ignore = "needs disposable Anki desktop and the AnkiConnect zip"]
+fn restore_session_change_finishes_or_closes_without_resending() {
+    for point in ["after_effect", "before_running"] {
+        revamp_workflow(
+            &format!("restore_session_change_{point}"),
+            "japanese_vocab",
+            "vocab",
+            Some("Japanese::Vocab"),
+            ("食べる", "to consume"),
+            json!({"expression": "Front", "meaning": "Back"}),
+            "comprehension",
+            "japanese_vocab",
+            "Linguist Vocabulary v3",
+            &[("SenseKey", "eat-food")],
+            None,
+        );
+    }
 }

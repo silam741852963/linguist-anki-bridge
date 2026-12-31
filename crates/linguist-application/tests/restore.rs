@@ -96,7 +96,7 @@ fn restore_with(
         .or(plan.created_notes.first().map(|n| n.note_id))
         .unwrap();
     let note = anki.notes[&id].clone();
-    let checkpoint = checkpoint_for(s, &[&note], models, LATER);
+    let checkpoint = checkpoint_for_binding(s, &[&note], models, LATER, None, anki.binding.clone());
     restore(
         &mut s.store,
         &s.token,
@@ -1268,4 +1268,198 @@ fn a_partial_return_to_applied_fields_does_not_allow_a_second_restore() {
     let error = plan_restore(&s.store, &mut anki, snapshot, None).unwrap_err();
     assert!(error.starts_with("RESTORE_ALREADY_RESTORED"), "{error}");
     assert_eq!(anki.mutations(), mutations);
+}
+
+// Model a process dying at a durable boundary, before later events existed.
+fn rewind_restore_to(s: &Setup, operation: Uuid, keep: impl Fn(&OperationJournal) -> bool) {
+    let db = rusqlite::Connection::open(s.root.join("state/state.sqlite3")).unwrap();
+    let events: Vec<(u32, Vec<u8>)> = db
+        .prepare(
+            "SELECT sequence,body FROM journal_events WHERE operation=?1 ORDER BY sequence DESC",
+        )
+        .unwrap()
+        .query_map([operation.to_string()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let sequence = events
+        .into_iter()
+        .find(|(_, body)| keep(&serde_json::from_slice::<OperationJournal>(body).unwrap()))
+        .unwrap()
+        .0;
+    db.execute_batch("DROP TRIGGER journal_events_no_delete;")
+        .unwrap();
+    db.execute(
+        "UPDATE journal_heads SET sequence=?1 WHERE operation=?2",
+        rusqlite::params![sequence, operation.to_string()],
+    )
+    .unwrap();
+    db.execute(
+        "DELETE FROM journal_events WHERE operation=?1 AND sequence>?2",
+        rusqlite::params![operation.to_string(), sequence],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_new_session_closes_unsent_restore_work_and_allows_a_fresh_restore() {
+    for with_media in [false, true] {
+        let (mut s, mut anki, snapshot, operation) =
+            crash_case(Fault::LoseBeforeEffect, !with_media);
+        rewind_restore_to(&s, operation, |j| {
+            if with_media {
+                j.state == OperationState::Mutating
+                    && j.steps[0].state == StepState::Verified
+                    && j.steps[1].state == StepState::IntentRecorded
+            } else {
+                j.state == OperationState::Checkpointed
+            }
+        });
+        anki.binding.session_epoch = Uuid::new_v4();
+        let before = (anki.mutations(), anki.note_reads);
+        let outcome = resume(&mut s, &mut anki, snapshot);
+        assert_eq!(
+            outcome.state,
+            Some(if with_media {
+                OperationState::NeedsRecovery
+            } else {
+                OperationState::FailedBeforeWrite
+            })
+        );
+        assert_eq!((anki.mutations(), anki.note_reads), before);
+        assert_eq!(
+            outcome.next_command,
+            Some(format!("snapshots restore {snapshot}"))
+        );
+        assert!(
+            outcome
+                .issues
+                .iter()
+                .any(|i| i.code == "RESTORE_SESSION_CLOSED")
+        );
+        assert!(
+            s.journal(operation)
+                .steps
+                .iter()
+                .any(|s| s.state == StepState::IntentRecorded)
+        );
+        let fresh = restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).unwrap();
+        assert_ne!(fresh.restore_operation, Some(operation));
+        assert_eq!(fresh.state, Some(OperationState::Committed));
+        assert_eq!(s.journal(fresh.restore_operation.unwrap()).steps.len(), 1);
+    }
+}
+
+#[test]
+fn a_new_session_never_resends_a_restore_with_verified_media() {
+    let (mut s, mut anki, snapshot, operation) = crash_case(Fault::LoseBeforeEffect, false);
+    anki.binding.session_epoch = Uuid::new_v4();
+    let before = anki.mutations();
+    let outcome = resume(&mut s, &mut anki, snapshot);
+    assert_eq!(outcome.state, Some(OperationState::NeedsRecovery));
+    assert_eq!(anki.mutations(), before);
+    assert_eq!(
+        s.journal(operation).steps[1].state,
+        StepState::ObservedFailure
+    );
+    assert_eq!(
+        outcome.next_command,
+        Some(format!("snapshots restore {snapshot}"))
+    );
+    let fresh = restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).unwrap();
+    assert_ne!(fresh.restore_operation, Some(operation));
+    assert_eq!(fresh.state, Some(OperationState::Committed));
+    assert_eq!(s.journal(fresh.restore_operation.unwrap()).steps.len(), 1);
+}
+
+#[test]
+fn a_new_session_adopts_proven_restore_effects_without_mutating() {
+    for fault in [Fault::LoseAfterEffect, Fault::UnknownAfterEffect] {
+        let (mut s, mut anki, snapshot, operation) = crash_case(fault, true);
+        let old_epoch = anki.binding.session_epoch;
+        anki.binding.session_epoch = Uuid::new_v4();
+        let before = anki.mutations();
+        let outcome = resume(&mut s, &mut anki, snapshot);
+        assert_eq!(outcome.state, Some(OperationState::Committed));
+        assert_eq!(outcome.target_state, OperationState::Restored);
+        assert_eq!(anki.mutations(), before);
+        let receipt = outcome.receipt.unwrap();
+        assert_eq!(receipt.session_epoch, old_epoch);
+        assert_eq!(s.journal(operation).binding.session_epoch, old_epoch);
+        let evidence: serde_json::Value = serde_json::from_slice(
+            &s.store
+                .asset(&receipt.evidence_digest, 100 * 1024 * 1024)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            evidence["binding"]["session_epoch"],
+            anki.binding.session_epoch.to_string()
+        );
+        let issue = outcome
+            .issues
+            .iter()
+            .find(|i| i.code == "RESTORE_RESUMED_NEW_SESSION")
+            .unwrap();
+        assert!(issue.message.contains(&old_epoch.to_string()));
+        assert!(
+            issue
+                .message
+                .contains(&anki.binding.session_epoch.to_string())
+        );
+    }
+}
+
+#[test]
+fn a_new_session_finalizes_a_committed_restore_using_only_its_receipt() {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    let (target, snapshot) = applied(&mut s, &mut anki, false);
+    let done = restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).unwrap();
+    rewind_restore_to(&s, target, |j| j.state == OperationState::Committed);
+    anki.binding.session_epoch = Uuid::new_v4();
+    let before = (anki.owners, anki.note_reads, anki.mutations());
+    let outcome = resume(&mut s, &mut anki, snapshot);
+    assert_eq!(outcome.target_state, OperationState::Restored);
+    assert_eq!(outcome.receipt, done.receipt);
+    assert_eq!((anki.owners, anki.note_reads, anki.mutations()), before);
+}
+
+#[test]
+fn a_new_session_keeps_unproven_or_changed_restore_effects_stopped() {
+    for fault in [Fault::UnknownNoEffect, Fault::LoseAfterEffect] {
+        let (mut s, mut anki, snapshot, operation) = crash_case(fault, true);
+        if fault == Fault::LoseAfterEffect {
+            anki.study();
+        }
+        anki.binding.session_epoch = Uuid::new_v4();
+        let before = anki.mutations();
+        let outcome = resume(&mut s, &mut anki, snapshot);
+        assert_eq!(outcome.state, Some(OperationState::NeedsRecovery));
+        assert!(outcome.receipt.is_none());
+        assert_eq!(anki.mutations(), before);
+        assert_eq!(
+            plan_restore(&s.store, &mut anki, snapshot, None)
+                .unwrap()
+                .resume_operation,
+            Some(operation)
+        );
+    }
+}
+
+#[test]
+fn a_changed_lineage_refuses_to_resume_a_restore() {
+    let (mut s, mut anki, snapshot, _) = crash_case(Fault::LoseBeforeEffect, true);
+    anki.binding.session_epoch = Uuid::new_v4();
+    anki.binding.lineage_id = Uuid::new_v4();
+    let before = (anki.owners, anki.mutations());
+    let error = restore(
+        &mut s.store,
+        &s.token,
+        &mut anki,
+        &request(snapshot, None, Uuid::nil()),
+    )
+    .unwrap_err();
+    assert!(error.starts_with("RESTORE_IDENTITY_MISMATCH"), "{error}");
+    assert_eq!((anki.owners, anki.mutations()), before);
 }
