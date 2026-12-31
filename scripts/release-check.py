@@ -30,6 +30,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -41,7 +42,24 @@ ROOT = Path(os.environ.get("LINGUIST_SOURCE", DEV.parent / "linguist-anki-bridge
 HOME = str(Path.home())
 ANKI_PYTHON = os.environ.get("LAB_ANKI_PYTHON", "/usr/bin/python3.14")
 CLI = "target/debug/linguist-anki-bridge"
-MSRV_BIN = Path.home() / ".rustup/toolchains/1.98.1-x86_64-unknown-linux-gnu/bin"
+MSRV = "1.98.1"
+MSRV_BIN = Path.home() / f".rustup/toolchains/{MSRV}-x86_64-unknown-linux-gnu/bin"
+
+
+def msrv_problem():
+    """Why the pinned MSRV toolchain cannot run, or None. Never fall back to another cargo."""
+    for tool in ("cargo", "rustc"):
+        path = MSRV_BIN / tool
+        if not os.access(path, os.X_OK):
+            return f"MSRV_TOOLCHAIN_MISSING: {redact(str(path))} not found"
+        try:
+            version = subprocess.run([str(path), "--version"], capture_output=True, text=True,
+                                     timeout=60).stdout
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return f"MSRV_TOOLCHAIN_BROKEN: {tool}: {error}"
+        if not version.startswith(f"{tool} {MSRV} "):
+            return f"MSRV_TOOLCHAIN_MISMATCH: {tool} reports {version.strip()!r}, expected {MSRV}"
+    return None
 
 
 def jcs(value):
@@ -83,12 +101,13 @@ class Runner:
         log = self.out / "logs" / f"{key}.txt"
         log.parent.mkdir(parents=True, exist_ok=True)
         text = redact(output.decode("utf-8", "replace"))
-        log.write_text(f"$ {shown[0]}{' '.join(redacted)}\nexit {code}\n\n{text[-60000:]}",
-                       encoding="utf-8")
+        # The whole redacted output is kept; its digest lets a reader check the archive.
+        archived = f"$ {shown[0]}{' '.join(redacted)}\nexit {code}\n\n{text}".encode("utf-8")
+        log.write_bytes(archived)
         self.results[key] = {
             "redacted_argv": redacted, "exit_code": code,
             "invocation_digest": sha256(jcs({"argv": redacted, "stdin": stdin_from})),
-            "output_digest": sha256(output), "seconds": round(time.monotonic() - started, 1),
+            "output_digest": sha256(output), "log_digest": sha256(archived), "seconds": round(time.monotonic() - started, 1),
             "text": output.decode("utf-8", "replace"), "log": str(log.relative_to(DEV)),
         }
         status = "ok" if code == 0 else f"exit {code}"
@@ -276,8 +295,13 @@ def main():
         r.run(f"native_{name.replace('-', '_')}",
               [ANKI_PYTHON, f"scripts/verify-native-{name}.py", "--cli", CLI])
     if args.msrv:
-        r.run("msrv", cargo_test + ["--workspace", "--no-fail-fast"],
-              env={"PATH": f"{MSRV_BIN}:{os.environ['PATH']}", "CARGO_TARGET_DIR": "target/msrv"})
+        problem = msrv_problem()
+        if problem:
+            r.run("msrv", ["sh", "-c", f"echo {shlex.quote(problem)} >&2; exit 127"])
+        else:
+            r.run("msrv", [str(MSRV_BIN / "cargo")] + cargo_test[1:] + ["--workspace", "--no-fail-fast"],
+                  env={"PATH": f"{MSRV_BIN}:{os.environ['PATH']}", "CARGO_TARGET_DIR": "target/msrv",
+                       "RUSTC": str(MSRV_BIN / "rustc")})
     if args.release_build:
         r.run("release_build", ["python3", "scripts/release-build.py", "--verify-reproducible", "--clean"])
     if args.benchmark:
@@ -303,7 +327,7 @@ def main():
 
     def command(*keys):
         return [{k: r.results[key][k] for k in ("redacted_argv", "invocation_digest",
-                                                "exit_code", "output_digest")}
+                                                "exit_code", "output_digest", "log_digest")}
                 for key in keys if key in r.results]
 
     def assertion(name, passed, observed):
