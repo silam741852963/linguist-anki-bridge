@@ -9,3 +9,20 @@
 5. Created child/new notes: default preview keeps them. Deletion requires explicit reviewed note list, unchanged content, and verified no later reviews/history; studied notes are kept by the first-release CLI and require a separately authorized manual disaster-recovery procedure if removal is desired. If deletion is unsupported by release policy, leave them and report manual next steps.
 6. Do not delete shared models or physically remove original/shared media. Newly created task cards with later study cannot be removed by first-release reverse mapping; preserve them or stop and offer separate manual disaster recovery. If native reverse mapping cannot preserve retained history, stop.
 7. Verify observed restored state and history; write restore receipt. Failure enters needs_recovery on restore journal; repeated restore resumes that journal, never assumes a transactional rollback.
+
+A full-sync Download can undo a verified restore. An individual snapshot can
+then be restored again when the live note proves that the latest committed
+restore was undone: the applied model has returned after migration, all fields
+changed by that restore have returned to their applied values (or its tags have,
+when no fields differ), or a deleted created note carries its marker again.
+A later active apply for the same note blocks the older snapshot and reports
+`RESTORE_SUPERSEDED_BY_LATER_APPLY` with the later snapshot ID. Restore that
+snapshot first. Missing evidence, partial field matches, kept applied values and
+deck-only differences do not authorize a second restore. The usual preview,
+observed-state-bound decision, checkpoint and read-back checks still apply.
+
+After repairing a restore undone by replacement, choose **Upload** at the next
+full sync. Download can undo it again. Group rollback still skips restored units;
+repair them one snapshot at a time, newest operation first. There is no automatic
+collection-replacement detection, no repair here for applies undone by Download,
+and no recovery of reviews lost in the Download.

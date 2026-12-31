@@ -8,8 +8,8 @@
 //! never claims a rollback without a matching read-back and receipt.
 use crate::apply::{
     self, ApplyIntent, ApplyPort, CardDeck, Context, Drive, Effect, IntentStep, ItemAction,
-    Journal, MediaProjection, Migration, ObservedNote, OrdinalMapping, OwnerToken, RestoreNote,
-    content_digest, deleted_projection, digest_of, issue, project, restore_projection,
+    Journal, MediaProjection, Migration, NoteProjection, ObservedNote, OrdinalMapping, OwnerToken,
+    RestoreNote, content_digest, deleted_projection, digest_of, issue, project, restore_projection,
     same_collection, sorted_tags,
 };
 use crate::backup::{CheckpointAuthorization, DependentScope, Result, require_checkpoint};
@@ -344,6 +344,114 @@ fn unresolved_restore(store: &Store, target: &OperationJournal) -> Result<Option
     Ok(None)
 }
 
+// A terminal apply may be repaired only when live evidence shows that its
+// latest verified restore was undone. Session epochs alone do not prove this.
+fn restore_was_undone(
+    store: &Store,
+    port: &mut dyn ApplyPort,
+    target: Uuid,
+    intent: &ApplyIntent,
+) -> Result<bool> {
+    for record in store.restore_operations_for(target)?.into_iter().rev() {
+        match store.journal(record.operation_id) {
+            Ok(version) if version.journal.state == OperationState::Committed => {}
+            Ok(_) => continue,
+            Err(code) if code == "JOURNAL_NOT_FOUND" => continue,
+            Err(code) => return Err(code),
+        }
+        let Some(receipt) = store.restore_receipt(record.operation_id)? else {
+            continue;
+        };
+        if intent.action == ItemAction::Create {
+            let marker = intent.marker_tag.as_deref().ok_or("APPLY_INTENT_CORRUPT")?;
+            return Ok(
+                !receipt.deleted_note_ids.is_empty() && !port.notes_tagged(marker)?.is_empty()
+            );
+        }
+        let restored: NoteProjection = serde_json::from_slice(
+            &store.asset(&receipt.observed_state_digest, 100 * 1024 * 1024)?,
+        )
+        .map_err(|_| "RESTORE_RECEIPT_CORRUPT")?;
+        let Some(note) = port.note(intent.note_id.ok_or("APPLY_INTENT_CORRUPT")?)? else {
+            return Ok(false);
+        };
+        if note.model_name != intent.desired.model_name || note.model_id != intent.target_model_id {
+            return Ok(false);
+        }
+        if forward_migration(intent).is_some() {
+            return Ok(restored.model_name != intent.desired.model_name);
+        }
+        let changed: Vec<_> = restored
+            .fields
+            .keys()
+            .chain(intent.desired.fields.keys())
+            .filter(|name| restored.fields.get(*name) != intent.desired.fields.get(*name))
+            .collect();
+        if !changed.is_empty() {
+            return Ok(changed
+                .iter()
+                .all(|name| note.fields.get(*name) == intent.desired.fields.get(*name)));
+        }
+        return Ok(
+            sorted_tags(&restored.tags) != sorted_tags(&intent.desired.tags)
+                && sorted_tags(&note.tags) == sorted_tags(&intent.desired.tags),
+        );
+    }
+    Ok(false)
+}
+
+fn require_no_later_apply(store: &Store, target: Uuid, intent: &ApplyIntent) -> Result<()> {
+    let target_note = match intent.note_id {
+        Some(id) => Some(id),
+        None => store
+            .snapshot(store.journal(target)?.journal.snapshot_id)?
+            .after
+            .and_then(|r| r.readback)
+            .and_then(|r| r.note_ids.first().map(|id| String::from(id.clone())))
+            .and_then(|id| id.parse::<i64>().ok()),
+    };
+    for operation in store
+        .apply_operation_ids()?
+        .into_iter()
+        .skip_while(|id| *id != target)
+        .skip(1)
+    {
+        let journal = match store.journal(operation) {
+            Ok(version) => version.journal,
+            Err(code) if code == "JOURNAL_NOT_FOUND" => continue,
+            Err(code) => return Err(code),
+        };
+        if matches!(
+            journal.state,
+            OperationState::FailedBeforeWrite
+                | OperationState::Superseded
+                | OperationState::Restored
+        ) {
+            continue;
+        }
+        let (_, later) = apply::load_intent(store, operation)?;
+        let note = match later.note_id {
+            Some(id) => Some(id),
+            None => store
+                .snapshot(journal.snapshot_id)?
+                .after
+                .and_then(|r| r.readback)
+                .and_then(|r| r.note_ids.first().map(|id| String::from(id.clone())))
+                .and_then(|id| id.parse::<i64>().ok()),
+        };
+        // An unresolved create with the same marker can also own the note.
+        if (target_note.is_some() && note == target_note)
+            || (intent.marker_tag.is_some() && later.marker_tag == intent.marker_tag)
+        {
+            return Err(format!(
+                "RESTORE_SUPERSEDED_BY_LATER_APPLY: snapshot {} owns the note",
+                journal.snapshot_id
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn observed_digest(note: &[ObservedNote], media: &[(String, Option<String>)]) -> Result<String> {
     canonical::digest("lab-restore-observed-v1", &(note, media)).map_err(|e| e.to_string())
 }
@@ -372,16 +480,13 @@ fn plan_inner(
         return Err("RESTORE_TARGET_CORRUPT".into());
     }
     match target_journal.state {
-        OperationState::Restored => {
-            return Err("RESTORE_ALREADY_RESTORED: a verified restore receipt exists".into());
-        }
         OperationState::FailedBeforeWrite => {
             return Err("RESTORE_NOTHING_TO_RESTORE: the operation failed before any write".into());
         }
         OperationState::Superseded => {
             return Err("RESTORE_NOTHING_TO_RESTORE: the operation was superseded".into());
         }
-        OperationState::Committed | OperationState::NeedsRecovery => {}
+        OperationState::Committed | OperationState::NeedsRecovery | OperationState::Restored => {}
         _ => {
             return Err(format!(
                 "RESTORE_RECONCILE_FIRST: operation {target} is unresolved; run {}",
@@ -410,6 +515,12 @@ fn plan_inner(
         );
     }
     let resume_operation = unresolved_restore(store, &target_journal)?;
+    if target_journal.state == OperationState::Restored {
+        require_no_later_apply(store, target, &intent)?;
+        if resume_operation.is_none() && !restore_was_undone(store, port, target, &intent)? {
+            return Err("RESTORE_ALREADY_RESTORED: a verified restore receipt exists".into());
+        }
+    }
     let mut plan = RestorePlan {
         snapshot_id,
         target_operation: target,
@@ -430,6 +541,9 @@ fn plan_inner(
         resume_operation,
         manual_next_steps: vec![],
     };
+    if target_journal.state == OperationState::Restored {
+        plan.manual_next_steps.push("the earlier restore was undone, possibly by a full-sync Download; choose Upload after this restore".into());
+    }
     if !plan.uploaded_media_kept.is_empty() {
         plan.manual_next_steps.push(
             "media uploaded by apply stays in the collection; use Anki's Check Media to review unused files".into(),

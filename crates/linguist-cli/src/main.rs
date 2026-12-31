@@ -1928,7 +1928,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                             Ok(plan) => (Some(plan), None),
                             Err(error) => (None, Some(error)),
                         };
-                    let blocked = !preview.blockers.is_empty()
+                    let blocked = restore_local_preview_blocks(&preview.blockers, live.is_some())
                         || live.as_ref().is_some_and(|plan| !plan.blockers.is_empty());
                     let template = live.as_ref().map(|plan| {
                         serde_json::json!({
@@ -5761,5 +5761,27 @@ mod package_limits_tests {
             .insert("backup.max_media_gb".into(), serde_json::json!(1));
         let request = package_limits(&settings).unwrap();
         assert_eq!(request.max_media_bytes, 1_073_741_824);
+    }
+}
+
+fn restore_local_preview_blocks(blockers: &[String], live_checked: bool) -> bool {
+    blockers
+        .iter()
+        .any(|blocker| !live_checked || !blocker.starts_with("RESTORE_ALREADY_RESTORED"))
+}
+
+#[cfg(test)]
+mod restore_replacement_tests {
+    use super::restore_local_preview_blocks;
+
+    #[test]
+    fn a_successful_live_preview_can_clear_only_the_local_already_restored_blocker() {
+        let restored = vec!["RESTORE_ALREADY_RESTORED".to_owned()];
+        assert!(!restore_local_preview_blocks(&restored, true));
+        assert!(restore_local_preview_blocks(&restored, false));
+        assert!(restore_local_preview_blocks(
+            &["RESTORE_RECONCILE_FIRST".into()],
+            true
+        ));
     }
 }

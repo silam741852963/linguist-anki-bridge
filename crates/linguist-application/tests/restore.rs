@@ -1021,3 +1021,251 @@ fn snapshots_that_are_not_apply_operations_are_inspect_only() {
     let error = plan_restore(&s.store, &mut anki, restore_snapshot, None).unwrap_err();
     assert!(error.starts_with("RESTORE_TARGET_UNSUPPORTED"), "{error}");
 }
+
+/// Put the fake collection back at its post-apply state, as a Download can.
+fn replacement_case(
+    kind: Kind,
+) -> (
+    Setup,
+    Anki,
+    Uuid,
+    ObservedNote,
+    linguist_store::restore::RestoreReceipt,
+) {
+    let mut s = setup(kind);
+    let mut anki = Anki::new(&s, kind);
+    let (_, snapshot) = applied(&mut s, &mut anki, kind == Kind::Migrate);
+    if kind == Kind::Migrate {
+        anki.models.push(basic_model());
+    }
+    let note = anki.notes.values().next().unwrap().clone();
+    let receipt = restore_with(
+        &mut s,
+        &mut anki,
+        snapshot,
+        |d| {
+            d.accept_schema_change = kind == Kind::Migrate;
+            if kind == Kind::Create {
+                d.delete_created_notes = vec![note.id];
+            }
+        },
+        if kind == Kind::Migrate {
+            &[BASIC_MODEL_ID, V2_MODEL_ID]
+        } else {
+            &[]
+        },
+    )
+    .unwrap()
+    .receipt
+    .unwrap();
+    anki.notes.insert(note.id, note.clone());
+    (s, anki, snapshot, note, receipt)
+}
+
+fn restore_replacement(
+    s: &mut Setup,
+    anki: &mut Anki,
+    snapshot: Uuid,
+    kind: Kind,
+) -> linguist_application::restore::RestoreOutcome {
+    let plan = plan_restore(&s.store, anki, snapshot, None).unwrap();
+    assert!(
+        plan.manual_next_steps
+            .iter()
+            .any(|line| line.contains("Upload"))
+    );
+    let mut decision = decision(snapshot, &plan.observed_state_digest);
+    decision.accept_schema_change = kind == Kind::Migrate;
+    let id = plan
+        .note_id
+        .or(plan.created_notes.first().map(|n| n.note_id))
+        .unwrap();
+    if kind == Kind::Create {
+        decision.delete_created_notes = vec![id];
+    }
+    let note = anki.notes[&id].clone();
+    let models: &[i64] = if kind == Kind::Migrate {
+        &[BASIC_MODEL_ID, V2_MODEL_ID]
+    } else {
+        &[]
+    };
+    let checkpoint = checkpoint_for(s, &[&note], models, LATER + 2000);
+    let mut request = request(snapshot, Some(decision), checkpoint);
+    request.now_ms = LATER + 3000;
+    restore(&mut s.store, &s.token, anki, &request).unwrap()
+}
+
+#[test]
+fn an_update_undone_by_replacement_can_be_restored_again() {
+    assert_replacement_restored(Kind::Update);
+}
+
+#[test]
+fn a_migration_undone_by_replacement_can_be_restored_again() {
+    assert_replacement_restored(Kind::Migrate);
+}
+
+#[test]
+fn a_created_note_returned_by_replacement_can_be_deleted_again() {
+    assert_replacement_restored(Kind::Create);
+}
+
+fn assert_replacement_restored(kind: Kind) {
+    let (mut s, mut anki, snapshot, note, first) = replacement_case(kind);
+    let outcome = restore_replacement(&mut s, &mut anki, snapshot, kind);
+    assert_eq!(
+        outcome.state,
+        Some(OperationState::Committed),
+        "{:?}",
+        outcome.issues
+    );
+    assert_ne!(
+        outcome.receipt.as_ref().unwrap().restore_operation,
+        first.restore_operation
+    );
+    assert_eq!(
+        s.store.restore_receipt(first.restore_operation).unwrap(),
+        Some(first.clone())
+    );
+    assert_eq!(
+        s.store
+            .restore_operations_for(first.target_operation)
+            .unwrap()
+            .len(),
+        2
+    );
+    if kind == Kind::Create {
+        assert!(!anki.notes.contains_key(&note.id));
+    } else {
+        let original = &s.store.snapshot(snapshot).unwrap().snapshot.originals[0];
+        assert_eq!(anki.notes[&note.id].fields, original.fields);
+        assert_eq!(anki.notes[&note.id].cards[0].id, note.cards[0].id);
+        assert_eq!(
+            anki.notes[&note.id].cards[0].history_digest,
+            note.cards[0].history_digest
+        );
+    }
+    assert!(
+        plan_restore(&s.store, &mut anki, snapshot, None)
+            .unwrap_err()
+            .starts_with("RESTORE_ALREADY_RESTORED")
+    );
+}
+
+#[test]
+fn an_interrupted_second_restore_previews_and_resumes_the_same_journal() {
+    let (mut s, mut anki, snapshot, _, _) = replacement_case(Kind::Update);
+    anki.fault = Fault::LoseAfterEffect;
+    let interrupted = restore_replacement(&mut s, &mut anki, snapshot, Kind::Update);
+    let operation = interrupted.restore_operation.unwrap();
+    let mutations = anki.mutations();
+    let plan = plan_restore(&s.store, &mut anki, snapshot, None).unwrap();
+    assert_eq!(plan.resume_operation, Some(operation));
+    let outcome = resume(&mut s, &mut anki, snapshot);
+    assert!(outcome.resumed);
+    assert_eq!(outcome.restore_operation, Some(operation));
+    assert_eq!(outcome.state, Some(OperationState::Committed));
+    assert_eq!(anki.mutations(), mutations);
+}
+
+#[test]
+fn a_later_apply_blocks_restoring_an_older_restored_snapshot() {
+    let (mut s, mut anki, snapshot, _, _) = replacement_case(Kind::Update);
+    // Restore the original values before applying the reviewed item again.
+    let original = s.store.snapshot(snapshot).unwrap().snapshot.originals[0]
+        .fields
+        .clone();
+    anki.notes.get_mut(&10).unwrap().fields = original;
+    anki.notes.get_mut(&10).unwrap().tags = s.store.snapshot(snapshot).unwrap().snapshot.originals
+        [0]
+    .tags
+    .clone();
+    anki.notes.get_mut(&10).unwrap().cards[0].deck_id = HOME_DECK;
+    let mut request = s.request();
+    request.now_ms = LATER + 2000;
+    let outcome = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert_eq!(
+        outcome.state,
+        OperationState::Committed,
+        "{:?}",
+        outcome.issues
+    );
+    let mutations = anki.mutations();
+    let error = plan_restore(&s.store, &mut anki, snapshot, None).unwrap_err();
+    assert!(
+        error.starts_with("RESTORE_SUPERSEDED_BY_LATER_APPLY"),
+        "{error}"
+    );
+    assert!(error.contains(&outcome.snapshot_id.unwrap().to_string()));
+    assert_eq!(anki.mutations(), mutations);
+}
+
+#[test]
+fn a_restore_that_kept_every_applied_value_cannot_be_repeated() {
+    for merged in [false, true] {
+        let mut s = setup_with(Kind::Update, |doc| {
+            // A current-format source whose tags already match the renderer:
+            // keeping fields leaves only the deck for restore to change.
+            let mut tags = render::tags(doc);
+            tags.extend(["linguist".into(), "old".into()]);
+            doc.sources[0].fields.remove("Language");
+            doc.archives[0].original_fields.remove("Language");
+            doc.sources[0].tags = tags;
+        });
+        let mut anki = Anki::new(&s, Kind::Update);
+        let source = &s.plan.documents[0].sources[0];
+        anki.notes.get_mut(&10).unwrap().fields = source.fields.clone();
+        anki.notes.get_mut(&10).unwrap().tags = source.tags.clone();
+        let (_, snapshot) = applied(&mut s, &mut anki, false);
+        let fields = anki.notes[&10].fields.clone();
+        let mut tags = anki.notes[&10].tags.clone();
+        tags.sort();
+        let outcome = restore_with(
+            &mut s,
+            &mut anki,
+            snapshot,
+            |d| {
+                d.fields = fields
+                    .iter()
+                    .map(|(name, value)| {
+                        (
+                            name.clone(),
+                            if merged {
+                                FieldChoice::Merged(value.clone())
+                            } else {
+                                FieldChoice::Current
+                            },
+                        )
+                    })
+                    .collect();
+            },
+            &[],
+        )
+        .unwrap();
+        let receipt = outcome.receipt.unwrap();
+        let projection: linguist_application::apply::NoteProjection = serde_json::from_slice(
+            &s.store
+                .asset(&receipt.observed_state_digest, 1024 * 1024)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(projection.fields, fields);
+        assert_eq!(projection.tags, tags);
+        let error = plan_restore(&s.store, &mut anki, snapshot, None).unwrap_err();
+        assert!(error.starts_with("RESTORE_ALREADY_RESTORED"), "{error}");
+    }
+}
+
+#[test]
+fn a_partial_return_to_applied_fields_does_not_allow_a_second_restore() {
+    let (s, mut anki, snapshot, _, _) = replacement_case(Kind::Update);
+    anki.notes
+        .get_mut(&10)
+        .unwrap()
+        .fields
+        .insert("Meaning".into(), "a later edit".into());
+    let mutations = anki.mutations();
+    let error = plan_restore(&s.store, &mut anki, snapshot, None).unwrap_err();
+    assert!(error.starts_with("RESTORE_ALREADY_RESTORED"), "{error}");
+    assert_eq!(anki.mutations(), mutations);
+}

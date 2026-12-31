@@ -734,6 +734,14 @@ fn revamp_workflow(
         Some(deck) => assert_eq!(after["cards"][0]["deck_id"], s.desktop.deck_id(deck)),
         None => assert_eq!(after["cards"][0]["deck_id"], before["cards"][0]["deck_id"]),
     }
+    let replacement = name == "restore_undone_by_replacement_can_be_restored_again";
+    let collection = s.desktop.dir.join("b/Disposable/collection.anki2");
+    let saved_collection = s.root.join("applied-collection.anki2");
+    if replacement {
+        s.desktop.stop();
+        std::fs::copy(&collection, &saved_collection).unwrap();
+        s.desktop.launch(&[]);
+    }
     if let Some(field) = edit_after_apply {
         // A personal edit after apply conflicts until a decision names it.
         s.desktop.call(
@@ -785,6 +793,41 @@ fn revamp_workflow(
         back["cards"][0]["scheduler"],
         studied["cards"][0]["scheduler"]
     );
+    if replacement {
+        let session = s.desktop.call("labCapabilities", json!({}))["collection_session"].clone();
+        s.desktop.stop();
+        std::fs::copy(&saved_collection, &collection).unwrap();
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = collection.with_file_name(format!("collection.anki2{suffix}"));
+            match std::fs::remove_file(sidecar) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => panic!("{error}"),
+            }
+        }
+        s.desktop.launch(&[]);
+        let replaced_session =
+            s.desktop.call("labCapabilities", json!({}))["collection_session"].clone();
+        assert_ne!(session["session_epoch"], replaced_session["session_epoch"]);
+        assert_eq!(session["lineage_id"], replaced_session["lineage_id"]);
+        assert_eq!(s.desktop.note(note_id)["fields"], after["fields"]);
+        let (code, restored, stderr) = s.restore(&snapshot, |decision, _| {
+            decision["accept_schema_change"] = json!(true);
+        });
+        assert_eq!(code, 0, "{stderr} {restored}");
+        let again = s.desktop.note(note_id);
+        assert_eq!(again["model_name"], before["model_name"]);
+        assert_eq!(again["fields"], before["fields"]);
+        assert_eq!(again["cards"][0]["id"], after["cards"][0]["id"]);
+        assert_eq!(
+            again["cards"][0]["history_digest"],
+            after["cards"][0]["history_digest"]
+        );
+        assert_eq!(
+            again["cards"][0]["review_count"],
+            after["cards"][0]["review_count"]
+        );
+    }
     s.report(name);
 }
 
@@ -2400,4 +2443,22 @@ fn retag_crash_rebind_preserves_card_ids_and_history() {
     );
     assert_ne!(after["tags"], before["tags"]);
     s.report("retag_crash_rebind");
+}
+
+#[test]
+#[ignore = "needs disposable Anki desktop and the AnkiConnect zip"]
+fn restore_undone_by_replacement_can_be_restored_again() {
+    revamp_workflow(
+        "restore_undone_by_replacement_can_be_restored_again",
+        "japanese_vocab",
+        "vocab",
+        Some("Japanese::Vocab"),
+        ("食べる", "to consume"),
+        json!({"expression": "Front", "meaning": "Back"}),
+        "comprehension",
+        "japanese_vocab",
+        "Linguist Vocabulary v3",
+        &[("SenseKey", "eat-food")],
+        None,
+    );
 }
