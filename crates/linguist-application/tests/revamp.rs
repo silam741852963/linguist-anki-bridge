@@ -2617,6 +2617,121 @@ fn an_image_role_survives_a_dictionary_regeneration() {
 }
 
 #[test]
+fn a_later_picture_decision_keeps_the_earlier_one_on_the_same_note() {
+    use linguist_core::{
+        records::{MediaRole, ReviewChoice},
+        review::ResolutionRequest,
+    };
+    let (mut capture, mut settings) = setup(
+        "english_vocab",
+        &[
+            ("Word", "cat"),
+            ("Media", "<img src=\"a.png\"><img src=\"b.png\">"),
+        ],
+        &[("expression", "Word")],
+    );
+    let png = |width| {
+        let mut output = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::new(width, 3))
+            .write_to(&mut output, image::ImageFormat::Png)
+            .unwrap();
+        output.into_inner()
+    };
+    let files = BTreeMap::from([("a.png".to_owned(), png(2)), ("b.png".to_owned(), png(4))]);
+    linguist_application::source_archive::media::attach_original_media(
+        &mut capture.captured,
+        files
+            .iter()
+            .map(|(name, bytes)| (name.clone(), Some(bytes.clone())))
+            .collect(),
+        10 * 1024 * 1024,
+        10 * 1024 * 1024,
+    )
+    .unwrap();
+    let root = std::env::temp_dir().join(format!("lab-two-pictures-{}", uuid::Uuid::new_v4()));
+    settings
+        .values
+        .insert("storage.state_dir".into(), json!(root));
+    let environment = BTreeMap::from([("HOME".into(), "/tmp/lab-two-pictures".into())]);
+    let prepared =
+        publish_capture_draft(&capture, &settings, "english_vocab", &environment).unwrap();
+    let mut store = linguist_store::Store::open(&root).unwrap();
+    let mut plan = store.revision(prepared.plan_id, 1).unwrap();
+    let mut decided = Vec::new();
+    for (name, bytes) in &files {
+        let digest = linguist_core::canonical::asset_digest(bytes);
+        let doc = &plan.documents[0];
+        let evidence = doc
+            .evidence
+            .iter()
+            .find(|e| {
+                e.target
+                    == Some(EvidenceTarget::MediaAsset {
+                        digest: digest.clone(),
+                    })
+            })
+            .unwrap();
+        // One issue per file, told apart only by id: take the one this
+        // decision resolves.
+        let issues: Vec<_> = doc
+            .issues
+            .iter()
+            .filter(|i| i.code == "SOURCE_MEDIA_CONTENT_REVIEW")
+            .map(|i| i.id.clone())
+            .collect();
+        let mut request = ResolutionRequest {
+            schema_version: 2,
+            base_revision: plan.revision,
+            base_digest: plan.approval_digest().unwrap(),
+            document_id: doc.id,
+            issue_id: String::new(),
+            input_digest: doc.semantic_digest().unwrap(),
+            actor: "image owner".into(),
+            choice: ReviewChoice::SourceMediaRole {
+                source_id: doc.sources[0].id,
+                asset_digest: digest,
+                original_filename: name.clone(),
+                evidence_id: evidence.id,
+                role: MediaRole::Picture,
+                attribution: "Image reviewed for reuse by its owner".into(),
+                license: None,
+            },
+        };
+        let result = issues
+            .into_iter()
+            .find_map(|id| {
+                request.issue_id = id;
+                linguist_application::review::resolve(&store, &plan, &request, "now".into()).ok()
+            })
+            .unwrap();
+        decided.push(result.revision.review_decisions.last().unwrap().id);
+        store.publish_revision(&result.revision).unwrap();
+        plan = result.revision;
+    }
+    let doc = &plan.documents[0];
+    let current = doc.semantic_digest().unwrap();
+    for id in decided {
+        assert!(
+            doc.reviews
+                .iter()
+                .any(|r| r.id == id && r.input_digest == current)
+        );
+        assert!(
+            plan.review_decisions
+                .iter()
+                .any(|r| r.id == id && r.input_digest == current)
+        );
+    }
+    assert!(
+        !validation::validate(doc)
+            .iter()
+            .any(|i| i.code == "SOURCE_MEDIA_CONTENT_REVIEW")
+    );
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_non_breaking_space_in_a_field_is_a_space() {
     let (capture, settings) = setup(
         "english_vocab",

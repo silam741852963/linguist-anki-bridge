@@ -14,3 +14,4 @@ schemars.workspace = true
 ammonia.workspace = true
 language-tags.workspace = true
 uuid.workspace = true
+linguist-text = { path = "../linguist-text" }

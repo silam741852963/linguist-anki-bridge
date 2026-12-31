@@ -1404,6 +1404,7 @@ version = "0.4.0"
 dependencies = [
  "ammonia",
  "language-tags",
+ "linguist-text",
  "schemars",
  "serde",
  "serde_jcs",

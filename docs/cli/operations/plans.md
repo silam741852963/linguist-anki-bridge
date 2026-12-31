@@ -264,8 +264,8 @@ otherwise `REVIEW_BASE_CONFLICT`), and each entry to its document's semantic
 digest at that revision (`REVIEW_INPUT_CONFLICT`). Entries are applied in a
 fixed order, stable within a group:
 
-1. source media roles and missing media (a role that changes the document clears
-   every earlier decision on it, so these go first);
+1. source media roles and missing media (a role that changes the document drops
+   every earlier non-rebindable decision on it, so these go first);
 2. sense, expression, segmentation, anchor and duplicate decisions;
 3. cue and exercise repairs (they drop every non-rebindable decision);
 4. native history;

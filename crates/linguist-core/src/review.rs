@@ -376,8 +376,16 @@ pub fn resolve(
             asset.attribution = attribution.clone();
             asset.license = license.clone();
             if document.semantic_digest()? != prior {
-                let old_ids: BTreeSet<_> = document.reviews.iter().map(|r| r.id).collect();
-                document.reviews.clear();
+                // Rebindable decisions are revalidated below.
+                let old_ids: BTreeSet<_> = document
+                    .reviews
+                    .iter()
+                    .filter(|review| !rebindable(&review.choice))
+                    .map(|review| review.id)
+                    .collect();
+                document
+                    .reviews
+                    .retain(|review| !old_ids.contains(&review.id));
                 candidate
                     .review_decisions
                     .retain(|r| !old_ids.contains(&r.id));
