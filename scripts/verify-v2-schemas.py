@@ -93,6 +93,22 @@ def main():
     invalid["payload_digest"] = "A" * 64
     require_rejected(receipt_checker, invalid, "uppercase payload digest")
 
+    decision = json.loads((FIXTURES / "resume-binding-decision.json").read_text())
+    decision_checker = validator("resume-binding-decision")
+    for kind in ("plan", "lab-restore-decision-v1"):
+        candidate = deepcopy(decision)
+        candidate["approval_digest"] = f"lab-jcs-v1:{kind}:" + "a" * 64
+        assert decision_checker.is_valid(candidate), f"schema rejected {kind} rebind"
+    for kind in ("checkpoint", "model-install", "lab-merge-decision-v1"):
+        invalid = deepcopy(decision)
+        invalid["approval_digest"] = f"lab-jcs-v1:{kind}:" + "a" * 64
+        require_rejected(decision_checker, invalid, f"{kind} rebind approval")
+    for kind in ("plan", "lab-restore-decision-v1"):
+        for hex_digest in ("a" * 63, "a" * 65, "A" * 64, "g" * 64):
+            invalid = deepcopy(decision)
+            invalid["approval_digest"] = f"lab-jcs-v1:{kind}:{hex_digest}"
+            require_rejected(decision_checker, invalid, "malformed rebind approval")
+
     task_map = json.loads((FIXTURES / "source-task-map.json").read_text())
     task_checker = validator("source-task-map")
     invalid = deepcopy(task_map)

@@ -8,8 +8,9 @@
       "type": "string"
     },
     "approval_digest": {
+      "description": "The journal's reviewed plan, or the restore decision used by `notes retag`.",
       "type": "string",
-      "pattern": "^lab-jcs-v1:plan:[0-9a-f]{64}$"
+      "pattern": "^lab-jcs-v1:(plan|lab-restore-decision-v1):[0-9a-f]{64}$"
     },
     "decided_at": {
       "type": "string"

@@ -345,3 +345,139 @@ fn restoring_a_note_with_a_plan_approval_is_refused_by_the_fake() {
         effect,
     });
 }
+
+/// Interrupt a retag and restart the same collection in a new session.
+fn interrupted_retag(fault: Fault) -> (Setup, Anki, Uuid) {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    applied(&mut s, &mut anki);
+    let old = older_render(&s, &mut anki, 10);
+    let change = proposal(&s, &mut anki, 10, old);
+    let before = anki.notes[&10].clone();
+    let checkpoint = checkpoint_for(&mut s, &[&before], &[], LATER);
+    anki.fault = fault;
+    let outcome = retag(
+        &mut s.store,
+        &s.token,
+        &mut anki,
+        &change,
+        &request(checkpoint),
+    )
+    .unwrap();
+    assert_eq!(outcome.state, OperationState::NeedsRecovery);
+    anki.binding.session_epoch = Uuid::new_v4();
+    let error = reconcile(
+        &mut s.store,
+        &s.token,
+        &mut anki,
+        &reconcile_request(outcome.operation, true),
+    )
+    .unwrap_err();
+    assert!(error.starts_with("SESSION_CHANGED"), "{error}");
+    (s, anki, outcome.operation)
+}
+
+fn retag_rebind(s: &Setup, anki: &mut Anki, operation: Uuid) -> ReconcileRequest {
+    ReconcileRequest {
+        operation_id: operation,
+        apply: true,
+        rebind: Some(
+            linguist_application::apply::rebind_decision(
+                &s.store,
+                anki,
+                operation,
+                "operator",
+                "unix-seconds:1".into(),
+            )
+            .unwrap(),
+        ),
+    }
+}
+
+#[test]
+fn a_retag_lost_after_effect_rebinds_without_another_mutation_and_can_be_restored() {
+    let (mut s, mut anki, operation) = interrupted_retag(Fault::LoseAfterEffect);
+    let mutations = anki.mutations();
+    let before = anki.notes[&10].clone();
+    let request = retag_rebind(&s, &mut anki, operation);
+    let outcome = reconcile(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert!(outcome.rebound);
+    assert_eq!(
+        outcome.state,
+        OperationState::Committed,
+        "{:?}",
+        outcome.issues
+    );
+    assert_eq!(anki.mutations(), mutations);
+    assert_eq!(anki.notes[&10], before);
+    let snapshot_id = s.journal(operation).snapshot_id;
+    let snapshot = s.store.snapshot(snapshot_id).unwrap();
+    assert_eq!(
+        snapshot.after.unwrap().session_epoch,
+        anki.binding.session_epoch
+    );
+    assert_eq!(s.store.binding_decisions(operation).unwrap().len(), 1);
+    let undo = plan_restore(&s.store, &mut anki, snapshot_id, None).unwrap();
+    assert!(
+        undo.conflicts.is_empty() && undo.blockers.is_empty(),
+        "{undo:?}"
+    );
+}
+
+#[test]
+fn a_retag_lost_before_effect_rebinds_and_resubmits_the_same_step_uuid() {
+    let (mut s, mut anki, operation) = interrupted_retag(Fault::LoseBeforeEffect);
+    let step = s.journal(operation).steps[0].id;
+    assert!(!anki.ledger.contains_key(&step));
+    let mutations = anki.mutations();
+    let cards = anki.notes[&10].cards.clone();
+    let request = retag_rebind(&s, &mut anki, operation);
+    let outcome = reconcile(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert!(outcome.rebound);
+    assert_eq!(
+        outcome.state,
+        OperationState::Committed,
+        "{:?}",
+        outcome.issues
+    );
+    assert_eq!(anki.mutations(), mutations + 1);
+    assert!(matches!(
+        anki.ledger.get(&step),
+        Some(NativeStatus::Verified)
+    ));
+    assert_eq!(s.journal(operation).steps[0].id, step);
+    assert_ne!(anki.notes[&10].fields["Meaning"], "<p>old meaning html</p>");
+    assert_eq!(anki.notes[&10].cards, cards);
+}
+
+#[test]
+fn a_retag_edited_after_the_lost_effect_rebinds_but_stays_in_recovery_without_writing() {
+    let (mut s, mut anki, operation) = interrupted_retag(Fault::LoseAfterEffect);
+    anki.notes
+        .get_mut(&10)
+        .unwrap()
+        .fields
+        .insert("Meaning".into(), "user edit".into());
+    let before = anki.notes[&10].clone();
+    let mutations = anki.mutations();
+    let request = retag_rebind(&s, &mut anki, operation);
+    let outcome = reconcile(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert!(outcome.rebound);
+    assert_eq!(outcome.state, OperationState::NeedsRecovery);
+    assert_eq!(s.store.binding_decisions(operation).unwrap().len(), 1);
+    assert_eq!(anki.mutations(), mutations);
+    assert_eq!(anki.notes[&10], before);
+}
+
+#[test]
+fn a_retag_rebind_with_another_approval_digest_is_refused() {
+    let (mut s, mut anki, operation) = interrupted_retag(Fault::LoseAfterEffect);
+    let mutations = anki.mutations();
+    let mut request = retag_rebind(&s, &mut anki, operation);
+    request.rebind.as_mut().unwrap().approval_digest =
+        format!("lab-jcs-v1:lab-restore-decision-v1:{}", "0".repeat(64));
+    let error = reconcile(&mut s.store, &s.token, &mut anki, &request).unwrap_err();
+    assert!(error.starts_with("BINDING_DECISION_CONFLICT"), "{error}");
+    assert!(s.store.binding_decisions(operation).unwrap().is_empty());
+    assert_eq!(anki.mutations(), mutations);
+}

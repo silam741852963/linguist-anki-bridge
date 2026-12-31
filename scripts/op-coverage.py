@@ -57,7 +57,11 @@ LIBRARY = {
               APP + "checkpoint_writes.rs::a_lost_update_is_reconciled_from_evidence_and_read_back"],
     "OP-88": [APP + "retag.rs::an_unedited_note_is_rewritten_with_the_current_render_and_can_be_restored",
               APP + "retag.rs::a_note_edited_since_apply_is_skipped_and_never_written",
-              APP + "retag.rs::a_change_after_the_proposal_refuses_before_the_journal"],
+              APP + "retag.rs::a_change_after_the_proposal_refuses_before_the_journal",
+              APP + "retag.rs::a_retag_lost_after_effect_rebinds_without_another_mutation_and_can_be_restored",
+              APP + "retag.rs::a_retag_lost_before_effect_rebinds_and_resubmits_the_same_step_uuid",
+              APP + "retag.rs::a_retag_edited_after_the_lost_effect_rebinds_but_stays_in_recovery_without_writing",
+              APP + "retag.rs::a_retag_rebind_with_another_approval_digest_is_refused"],
     "OP-89": [APP + "classify.rs::a_classified_profile_reaches_the_note_through_its_approval",
               APP + "classify.rs::a_reply_outside_the_taxonomy_publishes_nothing"],
     "OP-90": [APP + "harvest.rs::words_met_in_examples_are_ranked_marked_rescanned_and_exported"],
@@ -90,6 +94,7 @@ LIBRARY = {
 }
 SCENARIOS = "crates/linguist-cli/tests/desktop_scenarios.rs::"
 REAL_ANKI = {
+    "OP-88": ["retag_crash_rebind_preserves_card_ids_and_history"],
     "OP-17": ["vocab_add_apply_study_restore", "grammar_add_apply_study_restore_keeps_history"],
     "OP-21": ["vocab_add_apply_study_restore"],
     "OP-22": ["vocab_revamp_migrate_study_restore", "vocab_revamp_home_deck_edit_conflict_restore"],

@@ -1718,3 +1718,31 @@ fn a_japanese_name_without_a_dictionary_reading_offers_its_sense() {
     }
     assert!(linguist_core::review::decision_templates(&doc, &issue).is_empty());
 }
+
+#[test]
+fn resume_binding_accepts_only_plan_or_restore_decision_approval_digests() {
+    use linguist_core::records::ResumeBindingDecision;
+    let mut decision: ResumeBindingDecision = canonical::parse(include_bytes!(
+        "../../../contracts/v2/fixtures/resume-binding-decision.json"
+    ))
+    .unwrap();
+    for kind in ["plan", "lab-restore-decision-v1"] {
+        decision.approval_digest = format!("lab-jcs-v1:{kind}:{}", "a".repeat(64));
+        decision.validate().unwrap();
+    }
+    for kind in ["checkpoint", "model-install", "lab-merge-decision-v1"] {
+        decision.approval_digest = format!("lab-jcs-v1:{kind}:{}", "a".repeat(64));
+        assert!(decision.validate().is_err(), "{kind}");
+    }
+    for kind in ["plan", "lab-restore-decision-v1"] {
+        for hex in [
+            "a".repeat(63),
+            "a".repeat(65),
+            "A".repeat(64),
+            "g".repeat(64),
+        ] {
+            decision.approval_digest = format!("lab-jcs-v1:{kind}:{hex}");
+            assert!(decision.validate().is_err(), "{}", decision.approval_digest);
+        }
+    }
+}

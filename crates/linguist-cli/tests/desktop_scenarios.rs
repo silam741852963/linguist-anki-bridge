@@ -2333,3 +2333,71 @@ fn campaign_restart_recovery() {
     );
     s.report("campaign_restart_recovery");
 }
+
+/// WP-27: an interrupted retag can be rebound after a disposable Anki restart.
+#[test]
+#[ignore = "needs Anki desktop and the AnkiConnect zip; the cli-dev release check runs it"]
+fn retag_crash_rebind_preserves_card_ids_and_history() {
+    let mut s = Scenario::new(
+        "retag_crash_rebind",
+        "japanese_vocab",
+        Some("Japanese::Vocab"),
+        false,
+    );
+    s.install_model("japanese_vocab");
+    let (plan, rev) = approved_vocab(&mut s, "戻る", "return");
+    let first = s.ok(&["apply", &plan, "--revision", &rev, "--apply"]);
+    let (note, _) = applied(&first);
+    s.desktop.study(note);
+    let before = s.desktop.note(note);
+
+    // plans edit cannot set a profile: publish a child through the store,
+    // then validate, bind and approve it through the CLI as usual.
+    let digest = {
+        let mut store = linguist_store::Store::open_existing(&s.root.join("state")).unwrap();
+        let mut child = store
+            .revision(Uuid::parse_str(&plan).unwrap(), rev.parse().unwrap())
+            .unwrap();
+        child.parent_digest = Some(child.approval_digest().unwrap());
+        child.revision += 1;
+        let linguist_core::LearningContent::Vocabulary(vocab) = &mut child.documents[0].content
+        else {
+            panic!("vocabulary");
+        };
+        vocab.profile = Some(linguist_core::document::JudgedProfile {
+            taxonomy: linguist_core::profile::TAXONOMY.into(),
+            domain: linguist_core::profile::taxonomy().leaves[0].clone(),
+            connotation: "neutral".into(),
+            ..Default::default()
+        });
+        child.rendered = linguist_core::render::render_ready(&child.documents);
+        store.publish_revision(&child).unwrap()
+    };
+    s.bind_and_approve(&plan, &digest);
+    s.desktop
+        .arm(json!({"point": "after_effect", "action": "crash", "variant": "restore_note"}));
+    let (code, crashed, stderr) = s.cli(&["notes", "retag", &note.to_string(), "--apply"]);
+    assert_ne!(code, 0, "{stderr} {crashed}");
+    s.desktop.wait_for_exit();
+    s.desktop.restart();
+    let pending = s.ok(&["recover", "inspect", "--pending"]);
+    let journals = pending["journals"].as_array().unwrap();
+    assert_eq!(journals.len(), 1, "{pending}");
+    let operation = journals[0]["journal"]["id"].as_str().unwrap();
+    let (code, _, stderr) = s.cli(&["recover", "reconcile", operation, "--apply"]);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("SESSION_CHANGED"), "{stderr}");
+    let reconciled = s.ok(&["recover", "reconcile", operation, "--rebind", "--apply"]);
+    assert_eq!(
+        reconciled["reconcile"]["state"], "committed",
+        "{reconciled}"
+    );
+    assert_eq!(reconciled["reconcile"]["rebound"], true);
+    let after = s.desktop.note(note);
+    assert_eq!(
+        after["cards"], before["cards"],
+        "card IDs, schedule and history survive"
+    );
+    assert_ne!(after["tags"], before["tags"]);
+    s.report("retag_crash_rebind");
+}

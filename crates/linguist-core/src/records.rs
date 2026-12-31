@@ -858,7 +858,8 @@ pub struct ResumeBindingDecision {
     #[schemars(range(min = 1, max = 1))]
     pub schema_version: u16,
     pub operation_id: Uuid,
-    #[schemars(pattern(r"^lab-jcs-v1:plan:[0-9a-f]{64}$"))]
+    /// The journal's reviewed plan, or the restore decision used by `notes retag`.
+    #[schemars(pattern(r"^lab-jcs-v1:(plan|lab-restore-decision-v1):[0-9a-f]{64}$"))]
     pub approval_digest: String,
     pub old_binding: CollectionBinding,
     pub new_binding: CollectionBinding,
@@ -898,10 +899,13 @@ impl ResumeBindingDecision {
             || self.old_binding.bridge_id != self.new_binding.bridge_id
             || self.old_binding.lineage_id != self.new_binding.lineage_id
             || self.old_binding.session_epoch == self.new_binding.session_epoch
-            || !self
-                .approval_digest
-                .strip_prefix("lab-jcs-v1:plan:")
-                .is_some_and(raw_digest)
+            || !["lab-jcs-v1:plan:", "lab-jcs-v1:lab-restore-decision-v1:"]
+                .iter()
+                .any(|prefix| {
+                    self.approval_digest
+                        .strip_prefix(prefix)
+                        .is_some_and(raw_digest)
+                })
             || !raw_digest(&self.observed_state_digest)
             || self.actor.trim().is_empty()
             || self.actor.chars().count() > 200
