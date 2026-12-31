@@ -127,6 +127,10 @@ fn group() -> Group {
             .into_iter()
             .find(|i| i.code == "GRAMMAR_SPLIT_NATIVE_REVIEW")
             .unwrap();
+        assert!(
+            linguist_core::review::decision_templates(&document, &issue)
+                .contains(&ReviewChoice::Anchor(anchor))
+        );
         reviewed = linguist_core::review::resolve(
             &reviewed,
             &linguist_core::review::ResolutionRequest {

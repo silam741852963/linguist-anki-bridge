@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the deterministic, explicitly installable lab-native-v1 Anki companion."""
 import argparse
+from datetime import datetime, timedelta
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +18,15 @@ RUNTIME = (
     "manifest.py", "native.py", "operations.py", "payloads.py", "protocol.py",
     "registration.py", "session.py", "startup.py",
 )
+
+
+def _date_time(data):
+    """Content-derived ZIP mtime: reproducible, and changed content almost always moves it.
+
+    Anki reuses __pycache__ when a source file keeps its mtime and size.
+    """
+    seconds = 2 * int(hashlib.sha256(data).hexdigest()[:7], 16)
+    return (datetime(1980, 1, 1) + timedelta(seconds=seconds)).timetuple()[:6]
 
 
 def build(output):
@@ -41,7 +52,7 @@ def build(output):
             with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED,
                                  compresslevel=9) as archive:
                 for name in sorted(files):
-                    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                    info = zipfile.ZipInfo(name, date_time=_date_time(files[name]))
                     info.compress_type = zipfile.ZIP_DEFLATED
                     info.external_attr = 0o644 << 16
                     archive.writestr(info, files[name], compress_type=zipfile.ZIP_DEFLATED,

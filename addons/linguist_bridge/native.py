@@ -377,6 +377,11 @@ class NativeActions:
                 ledger.mark_unknown(**owner, reason="native_observation_incomplete")
                 return
             ledger.mark_verified(**owner, receipt=receipt)
+            if variant == "store_media":
+                try:
+                    os.unlink(os.path.join(self._runtime.staging_dir, body["sha256"]))
+                except OSError:
+                    pass
         except (OperationError, OSError):
             # A ledger write failed (for example ENOSPC). The row keeps its
             # last durable state; `labBegin` later classifies it by liveness.

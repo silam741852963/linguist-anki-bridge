@@ -514,3 +514,84 @@ fn verify_unregistered_file_checks_scope_and_restores_but_is_never_eligible() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+struct LostReply;
+impl CheckpointExporter for LostReply {
+    fn export_checkpoint(&mut self, _: &ExportRequest) -> Result<ExportClaim, PortFailure> {
+        Err(PortFailure::Unknown("reply lost".into()))
+    }
+}
+
+#[test]
+fn reconcile_proposal_names_checkpoint_and_model_install_journals() {
+    use linguist_core::records::{OperationState, StepState};
+    let f = fixture();
+    let mut store = linguist_store::Store::open(&f.0.join("state")).unwrap();
+    let token = store
+        .acquire_lease(
+            &linguist_store::lease::Resource::CollectionWriter(Uuid::from_u128(9)),
+            60,
+        )
+        .unwrap();
+    let failure = create_checkpoint(
+        &mut store,
+        &token,
+        &mut LostReply,
+        CheckpointRequest {
+            binding: CollectionBinding {
+                endpoint: "http://127.0.0.1:8765".into(),
+                profile_fingerprint: "a".repeat(64),
+                path_fingerprint: "b".repeat(64),
+                bridge_id: Uuid::from_u128(1),
+                lineage_id: Uuid::from_u128(2),
+                session_epoch: Uuid::from_u128(3),
+                capability_digest: "c".repeat(64),
+            },
+            scope: scope(),
+            preference: ScopePreference::Collection,
+            output: f.0.join("out/a.colpkg"),
+            group_id: None,
+            protected_manifest_digest: "protected".into(),
+            restore_target: f.0.join("restore"),
+            limits: PackageLimits {
+                max_package_bytes: 1 << 22,
+                max_collection_bytes: 1 << 22,
+                max_media_bytes: 1 << 20,
+                max_media_map_bytes: 1 << 20,
+                max_entries: 100,
+                timeout: std::time::Duration::from_secs(10),
+                scratch_dir: f.0.join("scratch"),
+            },
+            now_ms: 1_767_225_600_000,
+        },
+    )
+    .map(|_| ())
+    .unwrap_err();
+    store.release_lease(&token).unwrap();
+    let checkpoint = failure.journal_id.unwrap();
+    let mut model = store.journal(checkpoint).unwrap().journal;
+    model.id = Uuid::new_v4();
+    model.state = OperationState::Prepared;
+    model.steps[0].action = "install_model".into();
+    model.steps[0].state = StepState::IntentRecorded;
+    model.issues.clear();
+    store
+        .publish_model_operation(&linguist_store::checkpoint::ModelOperationRecord {
+            operation_id: model.id,
+            model_name: "Linguist Test".into(),
+            manifest_digest: "d".repeat(64),
+            created_ms: 1,
+            evidence: serde_json::json!({}),
+        })
+        .unwrap();
+    store.append_journal(&model, None).unwrap();
+    drop(store);
+    for (operation, kind) in [(checkpoint, "checkpoint"), (model.id, "model_install")] {
+        let out = cli(&f)
+            .args(["recover", "reconcile", &operation.to_string()])
+            .output()
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(value["reconciliation_kind"], kind, "{value}");
+    }
+}

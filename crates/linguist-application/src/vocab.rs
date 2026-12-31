@@ -257,6 +257,22 @@ fn extension(mime: &str) -> &'static str {
     }
 }
 
+/// Kana readings of the entries that list the expression as a written form.
+fn exact_readings(vocab: &linguist_core::Vocabulary) -> BTreeSet<&str> {
+    let expression = vocab.expression.trim();
+    vocab
+        .dictionary
+        .iter()
+        .filter(|entry| {
+            entry
+                .forms
+                .iter()
+                .any(|form| linguist_core::review::same_spelling(form, expression))
+        })
+        .flat_map(|entry| entry.readings.iter().map(String::as_str))
+        .filter(|reading| kana_only(reading))
+        .collect()
+}
 /// Enrich one document. Returned bytes must be archived before the revision.
 pub fn enrich_document(
     document: &LearningDocument,
@@ -826,21 +842,41 @@ fn stage_audio(
     assets: &mut Vec<Vec<u8>>,
 ) -> Result<(), String> {
     let japanese = document.target_language.as_str().split('-').next() == Some("ja");
+    let mut ambiguous = false;
     let texts = match &document.content {
         LearningContent::Vocabulary(vocab) => {
             // Speak the kana when known: Piper may misread kanji.
             let spoken: String = vocab.pronunciation.split_whitespace().collect();
-            vec![if japanese && !vocab.reading.trim().is_empty() {
-                vocab.reading.clone()
-            } else if japanese && !spoken.is_empty() {
-                spoken
+            if !japanese {
+                vec![vocab.expression.clone()]
+            } else if !vocab.reading.trim().is_empty() {
+                vec![vocab.reading.clone()]
+            } else if kana_only(&spoken) {
+                vec![spoken]
+            } else if kana_only(vocab.expression.trim()) {
+                vec![vocab.expression.clone()]
             } else {
-                vocab.expression.clone()
-            }]
+                let readings = exact_readings(vocab);
+                ambiguous = readings.len() > 1;
+                match readings.first() {
+                    Some(_) if ambiguous => vec![],
+                    Some(reading) => vec![reading.to_string()],
+                    None => vec![vocab.expression.clone()],
+                }
+            }
         }
         // One reading per example, each reviewed on its own (WP-23).
         LearningContent::Grammar(_) | LearningContent::Drill(_) => unvoiced_examples(document),
     };
+    // The recording lookup may already have said the same.
+    if ambiguous && !document.issues.iter().any(|i| i.code == "AUDIO_NOT_FOUND") {
+        warning(
+            document,
+            "AUDIO_NOT_FOUND",
+            "audio",
+            "The dictionary gives several readings, so none was synthesized; choose the sense, then run plans regenerate --stage enrichment.".into(),
+        );
+    }
     for text in texts {
         stage_reading(document, settings, environment, port, engine, &text, assets)?;
     }
@@ -1349,18 +1385,7 @@ fn stage_recording(
     let spoken: String = vocab.pronunciation.split_whitespace().collect();
     // Before the sense decision, exact dictionary entries that all agree on
     // one reading identify the spoken form; several readings stay ambiguous.
-    let exact: BTreeSet<&str> = vocab
-        .dictionary
-        .iter()
-        .filter(|entry| {
-            entry
-                .forms
-                .iter()
-                .any(|form| linguist_core::review::same_spelling(form, &expression))
-        })
-        .flat_map(|entry| entry.readings.iter().map(String::as_str))
-        .filter(|reading| kana_only(reading))
-        .collect();
+    let exact = exact_readings(vocab);
     let agreed = (exact.len() == 1).then(|| exact.iter().next().unwrap().to_string());
     let kana = [vocab.reading.trim(), spoken.as_str(), expression.as_str()]
         .into_iter()

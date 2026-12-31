@@ -42,6 +42,8 @@ pub fn next_step(message: &str) -> Option<&'static str> {
                 WRITES
             } else if detail.contains("provider_read_policy") || detail.contains("proxy") {
                 "A network read was refused by --offline, network.offline or the host policy. Run without --offline, list the host in network.allowed_remote_service_hosts, or prepare authored content: `--set dictionary.provider=authored`."
+            } else if detail.contains("audio.provider") {
+                "Pick a supported audio provider (`linguist-anki-bridge config describe audio.provider`), or prepare without new audio: `--set audio.provider=disabled`."
             } else if detail.contains("dictionary") {
                 "Prepare from authored content with `--set dictionary.provider=authored` (give the meaning yourself), or use a dictionary and explanation language this build supports (`linguist-anki-bridge config describe dictionary.provider`)."
             } else if detail.contains("ollama") || detail.contains("model") {
@@ -136,5 +138,17 @@ mod tests {
         assert!(next_step("OCR_ENGINE_UNAVAILABLE: tesseract").is_some());
         assert!(next_step("PLAN_NOT_FOUND").is_none());
         assert!(next_step("detail mentions ANKI_DEPENDENCY_UNAVAILABLE").is_none());
+    }
+
+    #[test]
+    fn audio_provider_errors_advise_the_audio_setting_not_the_dictionary_one() {
+        for message in [
+            "CAPABILITY_UNAVAILABLE: audio.provider=custom has no adapter in this build; select dictionary, voicevox, piper, preserve or disabled",
+            "CAPABILITY_UNAVAILABLE: audio.provider=dictionary: no recordings for this language",
+        ] {
+            let next = next_step(message).unwrap();
+            assert!(next.contains("audio.provider"), "{next}");
+            assert!(!next.contains("dictionary.provider"), "{next}");
+        }
     }
 }

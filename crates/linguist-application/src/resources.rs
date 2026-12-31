@@ -579,11 +579,17 @@ pub fn install(
             "RESOURCE_SOURCE_NAME_INVALID: the source must end in a plain file name".into(),
         );
     }
-    // An identical receipt makes the request an idempotent no-op.
+    // An identical receipt makes the request an idempotent no-op, unless the
+    // files it names are gone: then they are installed again.
+    let mut stale_receipt = false;
     if let Ok(bytes) = std::fs::read(&receipt_path) {
         let existing: Receipt =
             serde_json::from_slice(&bytes).map_err(|_| "RESOURCE_RECEIPT_CORRUPT")?;
-        if existing.sha256 == expected && existing.license == request.license {
+        if existing.sha256 != expected || existing.license != request.license {
+            return Err("RESOURCE_VERSION_INSTALLED_DIFFERENTLY: a receipt for this version names another checksum or license".into());
+        }
+        stale_receipt = verify_receipt(&existing) == "missing_files";
+        if !stale_receipt {
             return Ok(json!({
                 "schema_version": 1,
                 "resource": request.resource,
@@ -592,7 +598,6 @@ pub fn install(
                 "receipt": existing,
             }));
         }
-        return Err("RESOURCE_VERSION_INSTALLED_DIFFERENTLY: a receipt for this version names another checksum or license".into());
     }
     let target_file = match id.kind {
         Kind::Tesseract => Some(install.join(format!("{}.traineddata", id.name))),
@@ -648,6 +653,9 @@ pub fn install(
         )?
     };
     private_dir(receipt_path.parent().unwrap())?;
+    if stale_receipt {
+        std::fs::remove_file(&receipt_path).map_err(|_| "RESOURCE_RECEIPT_IO")?;
+    }
     let mut file = private_file(&receipt_path)?;
     let mut bytes = serde_json::to_vec_pretty(&receipt).map_err(|e| e.to_string())?;
     bytes.push(b'\n');

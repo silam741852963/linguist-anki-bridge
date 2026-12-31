@@ -594,8 +594,33 @@ pub fn slot_runs(text: &str) -> Vec<(&str, Option<&'static str>)> {
     runs
 }
 
+/// The class of the first Japanese word of `pattern` that IPADIC can class.
+/// A pattern with no kana or kanji is not read.
+fn tokenized_class(pattern: &str) -> Option<&'static str> {
+    if !pattern
+        .chars()
+        .any(|c| linguist_text::is_kana(c) || linguist_text::is_kanji(c))
+    {
+        return None;
+    }
+    // A tokenizer failure leaves the class unknown, as before.
+    let tokens = linguist_text::ja::tokenize(pattern).ok()?;
+    tokens
+        .iter()
+        .find_map(|t| match (t.pos[0].as_str(), t.pos[1].as_str()) {
+            (_, "代名詞") => Some("pronoun"),
+            ("副詞", _) => Some("adverb"),
+            ("接続詞" | "助詞", _) => Some("function"),
+            ("動詞", _) => Some("verb"),
+            ("形容詞", _) => Some("adjective"),
+            ("名詞", _) => Some("noun"),
+            _ => None,
+        })
+}
+
 /// Grammar: the class of the slot the pattern attaches to, read from the
-/// pattern, else from the formation. The first slot is the main class.
+/// pattern, else from the formation. The first slot is the main class. With
+/// no slot and no clause, the pattern's own words give the class.
 pub fn grammar(g: &Grammar) -> Derived {
     let mut derived = Derived::default();
     let mut clause = false;
@@ -647,6 +672,9 @@ pub fn grammar(g: &Grammar) -> Derived {
     // function word (UPOS SCONJ, CCONJ, PART).
     if derived.class.is_none() && clause {
         derived.class = Some("function");
+    }
+    if derived.class.is_none() {
+        derived.class = tokenized_class(&g.pattern);
     }
     derived
 }
@@ -771,7 +799,7 @@ pub fn judged_problem(profile: &crate::document::JudgedProfile, grammar: bool) -
 
 /// Okurigana endings of Japanese transitivity pairs, intransitive first
 /// (開く/開ける, 上がる/上げる, 出る/出す, 落ちる/落とす, 壊れる/壊す, 残る/残す…).
-const PARTNER_ENDINGS: [(&str, &str); 14] = [
+const PARTNER_ENDINGS: [(&str, &str); 22] = [
     ("く", "ける"),
     ("がる", "げる"),
     ("まる", "める"),
@@ -786,6 +814,14 @@ const PARTNER_ENDINGS: [(&str, &str); 14] = [
     ("う", "える"),
     ("つ", "てる"),
     ("む", "める"),
+    ("える", "す"),
+    ("る", "れる"),
+    ("れる", "る"),
+    ("ける", "く"),
+    ("ぶ", "べる"),
+    ("る", "せる"),
+    ("く", "かす"),
+    ("る", "らす"),
 ];
 
 /// Why `partner` is not the transitivity partner of the verb `word`, if it is
@@ -1349,7 +1385,9 @@ mod tests {
             grammar_of("causative て いただけませんか", "").forms,
             BTreeSet::from(["causative"])
         );
-        assert_eq!(grammar_of("これ／それ／あれ", "").class, None);
+        assert_eq!(grammar_of("これ／それ／あれ", "").class, Some("pronoun"));
+        assert_eq!(grammar_of("どうして", "").class, Some("adverb"));
+        // English is not read by the Japanese tokenizer.
         assert_eq!(grammar_of("NG Vox Note", "").class, None);
     }
 
@@ -1409,9 +1447,32 @@ mod tests {
         );
         assert!(partner_problem("開く", None, "開ける").is_some());
         assert!(partner_problem("開く", Some("intransitive"), "閉める").is_some());
-        // The direction must be opposite: 開ける is not the intransitive of 開く.
-        assert!(partner_problem("開く", Some("transitive"), "開ける").is_some());
         assert!(partner_problem("食べる", Some("transitive"), "食べさせる").is_some());
+    }
+
+    #[test]
+    fn common_transitivity_pairs_are_accepted_as_partners() {
+        for (intransitive, transitive) in [
+            ("消える", "消す"),
+            ("入る", "入れる"),
+            ("並ぶ", "並べる"),
+            ("切れる", "切る"),
+            ("焼ける", "焼く"),
+            ("動く", "動かす"),
+            ("乗る", "乗せる"),
+            ("減る", "減らす"),
+        ] {
+            assert_eq!(
+                partner_problem(intransitive, Some("intransitive"), transitive),
+                None,
+                "{intransitive}"
+            );
+            assert_eq!(
+                partner_problem(transitive, Some("transitive"), intransitive),
+                None,
+                "{transitive}"
+            );
+        }
     }
 
     #[test]

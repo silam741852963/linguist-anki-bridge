@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import types
@@ -36,6 +37,26 @@ class BuildAddonTest(unittest.TestCase):
                                     for name in archive.namelist()))
             with self.assertRaises(FileExistsError):
                 builder.build(first)
+
+    def test_a_same_size_content_change_gets_a_new_entry_timestamp(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            source = temporary / "source"
+            shutil.copytree(builder.SOURCE, source,
+                            ignore=shutil.ignore_patterns("__pycache__", "tests"))
+            with patch.object(builder, "SOURCE", source):
+                first = builder.build(temporary / "first.ankiaddon")
+                protocol = source / "protocol.py"
+                data = protocol.read_bytes()
+                protocol.write_bytes(data[:-1] + (b" " if data[-1:] != b" " else b"#"))
+                second = builder.build(temporary / "second.ankiaddon")
+            with zipfile.ZipFile(first) as old, zipfile.ZipFile(second) as new:
+                self.assertEqual(old.getinfo("protocol.py").file_size,
+                                 new.getinfo("protocol.py").file_size)
+                self.assertNotEqual(old.getinfo("protocol.py").date_time,
+                                    new.getinfo("protocol.py").date_time)
+                self.assertEqual(old.getinfo("native.py").date_time,
+                                 new.getinfo("native.py").date_time)
 
     def test_relative_or_wrong_extension_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

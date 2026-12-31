@@ -298,7 +298,7 @@ enum SnapshotCommand {
 enum CacheCommand {
     /// Totals, reachable/protected/unreferenced bytes and retention policy.
     Status {
-        /// Only this provider cache (dictionary, kanji, image, tts).
+        /// Only this provider cache (dictionary, kanji, image, tts, ocr).
         #[arg(long)]
         provider: Option<String>,
     },
@@ -647,10 +647,10 @@ struct InlineAdd {
     #[arg(long)]
     example_translation: Option<String>,
     /// Authored Production task prompt.
-    #[arg(long)]
+    #[arg(long, hide = true)]
     production_prompt: Option<String>,
     /// Authored Spelling task prompt.
-    #[arg(long)]
+    #[arg(long, hide = true)]
     spelling_prompt: Option<String>,
     /// Authored grammar Recognition prompt.
     #[arg(long)]
@@ -1346,6 +1346,9 @@ enum PlanCommand {
         /// Only plans of this workflow: vocab_add|vocab_revamp|grammar_add|grammar_revamp|mixed.
         #[arg(long)]
         workflow: Option<String>,
+        /// Continue a filtered listing after this plan ID (`next_cursor`).
+        #[arg(long)]
+        after: Option<uuid::Uuid>,
     },
     /// Show one plan revision, its items and issues.
     Show {
@@ -2902,6 +2905,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                     limit,
                     status,
                     workflow,
+                    after,
                 } => {
                     let limit = limit
                         .unwrap_or(settings.values["output.page_size"].as_u64().unwrap() as u32);
@@ -2923,8 +2927,14 @@ fn run(cli: Cli) -> Result<u8, String> {
                     }) {
                         return Err("INVALID_PLAN_WORKFLOW_FILTER".into());
                     }
-                    let revisions = store.list_revisions(limit)?;
                     if status.is_none() && workflow.is_none() {
+                        if after.is_some() {
+                            return Err(
+                                "PLAN_CURSOR_REQUIRES_FILTER: --after needs --status or --workflow"
+                                    .into(),
+                            );
+                        }
+                        let revisions = store.list_revisions(limit)?;
                         emit(
                             &serde_json::json!({"version":2,"revisions":revisions,"state_exists":true}),
                         )?;
@@ -2932,13 +2942,9 @@ fn run(cli: Cli) -> Result<u8, String> {
                     }
                     // Filters summarize latest revisions only; payloads are not emitted.
                     let mut plans = Vec::new();
-                    let mut seen = std::collections::BTreeSet::new();
-                    for summary in &revisions {
-                        if !seen.insert(summary.id) {
-                            continue;
-                        }
-                        let latest = store.latest_revision(summary.id)?;
-                        let plan = store.revision(summary.id, latest)?;
+                    let (heads, next_cursor) = store.plan_page(after, limit)?;
+                    for head in &heads {
+                        let plan = store.revision(head.id, head.revision)?;
                         let summary = linguist_application::review::summarize(&plan)
                             .map_err(|e| e.to_string())?;
                         if status.as_deref().is_some_and(|s| summary["status"] != s)
@@ -2951,7 +2957,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                         plans.push(summary);
                     }
                     emit(
-                        &serde_json::json!({"version":2,"plans":plans,"state_exists":true,"filtered":true}),
+                        &serde_json::json!({"version":2,"plans":plans,"state_exists":true,"filtered":true,"next_cursor":next_cursor}),
                     )?;
                 }
                 PlanCommand::Export {
@@ -5024,6 +5030,24 @@ fn run_reconcile(
         drop(store);
         return native_writes::reconcile(settings, operation, rebind);
     }
+    let kind = if proposal.is_some() {
+        "apply"
+    } else if restore.is_some() {
+        "restore"
+    } else if journal
+        .journal
+        .steps
+        .first()
+        .is_some_and(|s| s.action == "export_checkpoint")
+    {
+        "checkpoint"
+    } else {
+        match store.model_operation(operation) {
+            Ok(_) => "model_install",
+            Err(code) if code == "MODEL_OPERATION_NOT_FOUND" => "unsupported_journal_kind",
+            Err(code) => return Err(code),
+        }
+    };
     let unresolved = journal.pending_recovery;
     emit(&serde_json::json!({
         "schema_version": 2,
@@ -5036,7 +5060,7 @@ fn run_reconcile(
             "target_snapshot": r.target_snapshot,
             "resume_command": linguist_application::restore::restore_command(r.target_snapshot),
         })),
-        "reconciliation_kind": if proposal.is_some() { "apply" } else if restore.is_some() { "restore" } else { "unsupported_journal_kind" },
+        "reconciliation_kind": kind,
         "live_checked": false,
         "reconciliation_available": true,
     }))?;

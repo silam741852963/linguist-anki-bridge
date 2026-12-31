@@ -17,6 +17,9 @@ const EED_BASES: [&str; 14] = [
     "indeed", "proceed", "succeed",
 ];
 
+/// Short consonant-vowel-consonant words that never had an `e`.
+const NO_E_BASES: [&str; 3] = ["open", "edit", "exit"];
+
 fn stop() -> &'static HashSet<&'static str> {
     static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
     SET.get_or_init(|| STOP.split_whitespace().collect())
@@ -73,8 +76,15 @@ pub fn lemmas(word: &str, extra: &BTreeMap<String, String>) -> Vec<String> {
     let with_e = |s: &str| {
         let c: Vec<char> = s.chars().collect();
         let k = c.len();
+        // `decid`, `includ`, `requir`, `secur`; not `avoid` or `repair`.
+        let ends_like_e = k >= 4
+            && matches!(c[k - 2], 'i' | 'u')
+            && matches!(c[k - 1], 'd' | 'r')
+            && (!vowel(c[k - 3]) || (c[k - 3] == 'u' && c[k - 4] == 'q'));
         (k >= 2
+            && !NO_E_BASES.contains(&s)
             && (matches!(c[k - 1], 'v' | 'z' | 'c' | 'u')
+                || ends_like_e
                 || ((3..=4).contains(&k)
                     && !vowel(c[k - 1])
                     && vowel(c[k - 2])
@@ -108,7 +118,10 @@ pub fn lemmas(word: &str, extra: &BTreeMap<String, String>) -> Vec<String> {
         if let Some(e) = with_e(&s) {
             push(e);
         }
+        let silent_e = format!("{s}e");
         push(s);
+        // A later guess, so a known `invite` matches `inviting`.
+        push(silent_e);
     }
     if n > 4 && word.ends_with("ied") {
         push(format!("{}y", stem(3)));
@@ -207,6 +220,23 @@ mod tests {
         assert!(lemmas("visited", &BTreeMap::new()).contains(&"visit".to_owned()));
         let extra = BTreeMap::from([("supernovae".to_owned(), "supernova".to_owned())]);
         assert_eq!(lemmas("supernovae", &extra)[0], "supernova");
+    }
+
+    #[test]
+    fn verbs_keep_or_lose_the_silent_e_as_english_spells_them() {
+        for (form, lemma) in [
+            ("deciding", "decide"),
+            ("included", "include"),
+            ("required", "require"),
+            ("securing", "secure"),
+            ("avoided", "avoid"),
+            ("opened", "open"),
+            ("editing", "edit"),
+            ("exited", "exit"),
+        ] {
+            assert_eq!(first(form), lemma, "{form}");
+        }
+        assert!(lemmas("inviting", &BTreeMap::new()).contains(&"invite".to_owned()));
     }
 
     #[test]

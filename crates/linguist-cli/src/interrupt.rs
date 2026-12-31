@@ -9,7 +9,7 @@
 
 #[cfg(unix)]
 mod imp {
-    const MESSAGE: &[u8] = b"{\"error\":\"INTERRUPTED: stopped by a signal; committed local records are kept and uncommitted work was discarded\",\"next\":\"Run `linguist-anki-bridge recover inspect --pending` and `linguist-anki-bridge jobs list` to find interrupted work; a job left running needs `linguist-anki-bridge jobs recover JOB`.\"}\n";
+    const MESSAGE: &[u8] = b"{\"error\":\"INTERRUPTED: stopped by a signal; committed local records are kept; a collection write already sent to Anki may still complete\",\"next\":\"Before repeating the command, run `linguist-anki-bridge recover inspect --pending` and `linguist-anki-bridge jobs list` to find interrupted work; a job left running needs `linguist-anki-bridge jobs recover JOB`.\"}\n";
 
     extern "C" fn on_signal(signal: libc::c_int) {
         // SAFETY: write(2) and _exit(2) are async-signal-safe; MESSAGE is static.

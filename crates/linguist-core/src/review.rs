@@ -105,6 +105,9 @@ pub struct ResolutionResult {
 /// Supported fact choices and repair skeletons; every submitted decision is revalidated.
 pub fn decision_templates(document: &crate::LearningDocument, issue: &Issue) -> Vec<ReviewChoice> {
     let mut choices = Vec::new();
+    if issue.code == "GRAMMAR_SPLIT_NATIVE_REVIEW" {
+        choices.extend(split_anchors(document).map(ReviewChoice::Anchor));
+    }
     if issue.code == "SOURCE_MEDIA_MISSING_REVIEW"
         && let (Some(filename), Some(source)) = (issue.field.as_ref(), issue.source_refs.first())
         && let Ok(source_id) = source.parse()
@@ -373,8 +376,16 @@ pub fn resolve(
             asset.attribution = attribution.clone();
             asset.license = license.clone();
             if document.semantic_digest()? != prior {
-                let old_ids: BTreeSet<_> = document.reviews.iter().map(|r| r.id).collect();
-                document.reviews.clear();
+                // Rebindable decisions are revalidated below.
+                let old_ids: BTreeSet<_> = document
+                    .reviews
+                    .iter()
+                    .filter(|review| !rebindable(&review.choice))
+                    .map(|review| review.id)
+                    .collect();
+                document
+                    .reviews
+                    .retain(|review| !old_ids.contains(&review.id));
                 candidate
                     .review_decisions
                     .retain(|r| !old_ids.contains(&r.id));
@@ -851,6 +862,11 @@ pub fn rebindable(choice: &ReviewChoice) -> bool {
 /// True when this split unit's recorded request names `anchor` as the unit
 /// that keeps the source note.
 pub(crate) fn split_anchor_matches(document: &crate::LearningDocument, anchor: uuid::Uuid) -> bool {
+    split_anchors(document).any(|recorded| recorded == anchor)
+}
+
+/// The anchor units named by this split unit's recorded requests.
+fn split_anchors(document: &crate::LearningDocument) -> impl Iterator<Item = uuid::Uuid> + '_ {
     document
         .sources
         .iter()
@@ -862,7 +878,7 @@ pub(crate) fn split_anchor_matches(document: &crate::LearningDocument, anchor: u
         })
         .filter_map(|source| source.fields.get("split_request"))
         .filter_map(|raw| crate::canonical::parse::<serde_json::Value>(raw.as_bytes()).ok())
-        .any(|request| request["document_id"].as_str() == Some(anchor.to_string().as_str()))
+        .filter_map(|request| request["document_id"].as_str()?.parse().ok())
 }
 
 /// Segmentation names one or more recorded candidate regions, in reading order.

@@ -9,8 +9,8 @@
 //! revision grew plan history by thousands of revisions per campaign batch).
 //!
 //! Some decisions change content and so invalidate earlier ones on the same
-//! document (a source media role clears every decision; a cue repair drops
-//! the non-rebindable ones). After the ordered pass, any applied decision
+//! document (a source media role that changes the document, and a cue repair,
+//! drop the non-rebindable ones). After the ordered pass, any applied decision
 //! whose issue is open again is re-applied unchanged, revalidated against the
 //! new content, until nothing reopens (at most `MAX_PASSES`). The batch stops
 //! at the first decision that does not apply.
@@ -26,8 +26,8 @@ use std::collections::BTreeMap;
 /// Ordered pass plus re-application passes.
 pub const MAX_PASSES: usize = 4;
 
-/// Application order; lower goes first. Source media roles clear every
-/// decision of their document, so they go first; then identity (sense,
+/// Application order; lower goes first. Source media roles drop the
+/// non-rebindable decisions of their document, so they go first; then identity (sense,
 /// expression, segmentation), cue repairs, native history, source
 /// verifications, candidate media, rejected and then verified generated
 /// facts.

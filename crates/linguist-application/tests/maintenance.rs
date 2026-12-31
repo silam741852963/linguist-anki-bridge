@@ -839,3 +839,53 @@ fn lookup_filters_change_only_the_dictionary_query() {
             .starts_with("DICTIONARY_LOOKUP_TERM_EMPTY")
     );
 }
+
+#[test]
+fn ocr_cache_entries_prune_by_retention_and_budget_but_never_unmanaged_files() {
+    let dir = Dir::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let root = dir.0.join("cache/ocr-v1");
+    std::fs::create_dir_all(&root).unwrap();
+    let entry = |seed: &str, stored_at: u64| {
+        let key = sha(seed.as_bytes());
+        let report = root.join(format!("{key}.json"));
+        let raw = root.join(format!("{key}.tsv"));
+        std::fs::write(&report, json!([stored_at, {}]).to_string()).unwrap();
+        std::fs::write(&raw, b"level\tpage_num\n").unwrap();
+        (report, raw)
+    };
+    let old = entry("old", now - 40 * 86_400);
+    let fresh = entry("fresh", now - 60);
+    std::fs::write(root.join("notes.txt"), b"mine").unwrap();
+    let s = settings(&dir.0, &[]);
+    let status = cache::status(&s, &env(), None).unwrap();
+    assert_eq!(status["provider_cache"]["services"]["ocr"]["entries"], 2);
+    cache::prune(&s, &env(), None, None, None, true).unwrap();
+    assert!(!old.0.exists() && !old.1.exists());
+    assert!(fresh.0.exists() && fresh.1.exists());
+    assert!(root.join("notes.txt").exists());
+    cache::prune(&s, &env(), Some("ocr"), Some(365), Some(0), true).unwrap();
+    assert!(!fresh.0.exists() && !fresh.1.exists());
+    assert!(root.join("notes.txt").exists());
+}
+
+#[test]
+fn a_pack_whose_files_were_deleted_is_installed_again() {
+    let dir = Dir::new();
+    let s = settings(&dir.0, &[]);
+    let pack = dir.0.join("jpn.traineddata");
+    std::fs::write(&pack, b"tesseract pack bytes").unwrap();
+    let digest = sha(b"tesseract pack bytes");
+    let install = request("tesseract:jpn", pack.to_str().unwrap(), &digest, true);
+    resources::install(&s, &env(), &install).unwrap();
+    let installed = dir.0.join("resources/tessdata/jpn.traineddata");
+    std::fs::remove_file(&installed).unwrap();
+    let again = resources::install(&s, &env(), &install).unwrap();
+    assert_eq!(again["executed"], true);
+    assert!(installed.exists());
+    let listed = resources::list(&s, &env(), Some("tesseract:"), true, false).unwrap();
+    assert!(listed.to_string().contains("\"verified\""), "{listed}");
+}

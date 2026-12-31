@@ -240,9 +240,20 @@ fn plain_scalar(text: &str) -> Result<Value> {
         || lowered.starts_with("0b")
         || (unsigned.len() > 1 && unsigned.starts_with('0') && digits_only(unsigned))
         || (unsigned.contains(':')
-            && unsigned
-                .split(':')
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())))
+            && unsigned.split(':').enumerate().all(|(i, part)| {
+                // PyYAML allows a fraction in the last part (`1:30.5`).
+                let last = i == unsigned.matches(':').count();
+                let whole = match part.split_once('.') {
+                    Some((whole, fraction)) if last => {
+                        if !fraction.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
+                            return false;
+                        }
+                        whole
+                    }
+                    _ => part,
+                };
+                !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit())
+            }))
     {
         return Err(
             "LEGACY_YAML_AMBIGUOUS_SCALAR: octal, hexadecimal, binary or sexagesimal number".into(),
@@ -269,14 +280,17 @@ fn plain_scalar(text: &str) -> Result<Value> {
             None => (unsigned, None),
         };
         mantissa.contains('.')
+            // PyYAML: `.5` is a float, `-.5` and `+.5` are strings.
+            && !(mantissa.starts_with('.') && unsigned.len() != text.len())
             && mantissa
                 .bytes()
                 .all(|b| b.is_ascii_digit() || b == b'_' || b == b'.')
             && mantissa.bytes().filter(|b| *b == b'.').count() == 1
             && mantissa.bytes().any(|b| b.is_ascii_digit())
             && exponent.is_none_or(|e| {
-                let e = e.strip_prefix(['-', '+']).unwrap_or(e);
-                !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit())
+                // PyYAML needs the exponent's sign: `1.0e3` is a string.
+                e.strip_prefix(['-', '+'])
+                    .is_some_and(|e| !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()))
             })
     };
     if float_shaped {
@@ -1555,8 +1569,21 @@ mod tests {
             plain_scalar("2. Picture Words").unwrap(),
             json!("2. Picture Words")
         );
-        assert_eq!(plain_scalar("1.0e3").unwrap(), json!(1000.0));
-        for bad in ["0x1f", "017", "1:30", ".inf", "-.NaN", "2024-01-02"] {
+        assert_eq!(plain_scalar("1.0e+3").unwrap(), json!(1000.0));
+        assert_eq!(plain_scalar(".5").unwrap(), json!(0.5));
+        for string in ["1.0e3", "-.5", "+.5"] {
+            assert_eq!(plain_scalar(string).unwrap(), json!(string));
+        }
+        for bad in [
+            "0x1f",
+            "017",
+            "1:30",
+            "1:30.5",
+            "-1:30.",
+            ".inf",
+            "-.NaN",
+            "2024-01-02",
+        ] {
             assert!(
                 plain_scalar(bad)
                     .unwrap_err()
