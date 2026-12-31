@@ -1447,6 +1447,9 @@ mod tests {
         );
         assert!(partner_problem("開く", None, "開ける").is_some());
         assert!(partner_problem("開く", Some("intransitive"), "閉める").is_some());
+        // ける/く is also an intransitive/transitive pair (焼ける/焼く, 抜ける/抜く), so
+        // the table cannot tell that 開ける is not the intransitive of transitive 開く.
+        assert!(partner_problem("焼く", Some("transitive"), "焼ける").is_none());
         assert!(partner_problem("食べる", Some("transitive"), "食べさせる").is_some());
     }
 

@@ -8,6 +8,17 @@
 - EV-02 settings proof: every registry setting now names the test that sets it to a non-default value and asserts its effect, or for an unavailable value its refusal (`docs/cli/configuration/setting-proofs.json`, checked by `crates/linguist-config/tests/setting_proofs.rs`). 64 settings had no such test; they now do (retry backoff and jitter, backup limits, agent executables and models, API endpoint, logging retention, cache size, lease and heartbeat, among others). `jobs.pause_poll_ms` is observed through a private no-op idle-wait observer in the job loop.
 - Tests: the forced-colour UX test compares `doctor` key paths, not values, which differ between two runs.
 - Release check (cli-dev): `--msrv` refuses a missing or wrong toolchain (`MSRV_TOOLCHAIN_MISSING`, `MSRV_TOOLCHAIN_MISMATCH`) instead of running another cargo; logs keep the whole redacted output; gate records add `log_digest` of the archived log. Closes the three small WP-15 known limits.
+- Known limits round 1 (33 fixed, each with a test that fails without it):
+  - Restore and backup: snapshot bundles include after-state evidence; restore blocks when alternate-name rewriting leaves an original media reference; fields already back at their original value no longer conflict; reverse migration checks the source model's manifest before mutation; recovery finalizes saved receipts and removes proven hard-linked orphans; a stale model-install receipt with missing files reinstalls on `--execute`.
+  - Apply and jobs: leases renew before each event append and after apply or reconciliation; items reviewed as duplicate skip are refused at apply; a partial journal that a later attempt replaced ends in the new terminal state `superseded` (0.4.0 cannot read such a journal); a published preparation job with failed items can be tombstoned; native refusals carry FSRS-preset recovery advice; transient enrichment errors keep their detail.
+  - CLI: `plans list --after` pages filtered listings; `recover reconcile` without `--apply` reports the reconciliation kind; the interrupt message says a sent write may still complete; audio capability errors name `audio.provider`; the never-rendered `--production-prompt`/`--spelling-prompt` flags are hidden; manual model-install recovery is documented.
+  - Review: grammar split native review offers Anchor; a media role change keeps rebindable decisions.
+  - Words: English `-ing` also guesses the stem+e form; eight more okurigana transitivity pairs (ける/く is now a pair too, so the table cannot tell 開く/開ける apart); a grammar pattern with no slot or clause takes its class from its first IPADIC-classed word (`linguist-core` now depends on `linguist-text`); legacy config numbers follow YAML 1.2 more closely.
+  - Harvest: a queued word also counts as added when another JMdict written form of it is (never through readings).
+  - Japanese audio: synthesis falls back through the reading and kana forms; several readings give `AUDIO_NOT_FOUND`.
+  - `cache status` and `cache prune` cover the OCR cache (`ocr`).
+  - Add-on: staged media is removed after a verified `store_media`, and leftovers are cleared at startup; add-on ZIP entries get a content-derived timestamp, so a same-size change is a new file.
+  - The Arch package recipe follows the crate version.
 - Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
 
 ## 0.4.0 — 2026-12-31
