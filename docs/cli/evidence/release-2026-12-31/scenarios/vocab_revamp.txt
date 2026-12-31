@@ -1,0 +1,14 @@
+vocab_revamp
+scenario vocab_revamp
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798686000452 -> 4
+plans show c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --issues-only -> 0
+plans show c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 -> 0
+plans edit c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --base-revision 1 --patch /tmp/lab-desk-4054137f/review.patch.json --save-draft -> 4
+plans resolve-history c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --item b498812e-df06-498d-b3fc-80f53b62c5c3 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --digest lab-jcs-v1:plan:98c508a5852032eadc063f0af5050b2e02fe589953b033afdfe23da31fac81a6 -> 0
+plans validate c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --revision 4 -> 0
+plans approve c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --revision 4 --digest lab-jcs-v1:plan:5b47168073b772223d8442e5ebb042847f0a9860899b5cdffefbde29339e59c2 --actor desktop-scenario -> 0
+apply c2fe0bc3-da4c-4113-b2fd-a4e0c5fc8a74 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore a1f73319-dd67-4d1b-a257-154f226810ed -> 0
+snapshots restore a1f73319-dd67-4d1b-a257-154f226810ed --decision /tmp/lab-desk-4054137f/decision-a1f73319-dd67-4d1b-a257-154f226810ed.json --apply -> 0

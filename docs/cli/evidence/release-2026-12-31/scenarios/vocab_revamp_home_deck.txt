@@ -1,0 +1,17 @@
+vocab_revamp_home_deck
+scenario vocab_revamp_home_deck
+models install english_vocab --apply -> 0
+vocab revamp --note-id 1798685962377 -> 4
+plans show 57f4cf67-57fc-4816-b06f-f05c2c21314b --issues-only -> 0
+plans show 57f4cf67-57fc-4816-b06f-f05c2c21314b -> 0
+plans edit 57f4cf67-57fc-4816-b06f-f05c2c21314b --base-revision 1 --patch /tmp/lab-desk-09fc514c/review.patch.json --save-draft -> 4
+plans resolve-history 57f4cf67-57fc-4816-b06f-f05c2c21314b --item 0a08a6a2-9f6d-46a1-a355-74009503c912 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 57f4cf67-57fc-4816-b06f-f05c2c21314b --digest lab-jcs-v1:plan:e3c04ad303d526dad752777ed54484bef539ce297ca527484d2b0b3ef1b4d9b2 -> 0
+plans validate 57f4cf67-57fc-4816-b06f-f05c2c21314b --revision 4 -> 0
+plans approve 57f4cf67-57fc-4816-b06f-f05c2c21314b --revision 4 --digest lab-jcs-v1:plan:c7e7936d82840072ec5f1ec3a4ffac8f192b2ecc78841f045a19434e0e02d95d --actor desktop-scenario -> 0
+apply 57f4cf67-57fc-4816-b06f-f05c2c21314b --revision 4 --accept-schema-change --apply -> 0
+snapshots restore b18ab8f4-4de7-4924-babe-a2c4d9404ebf -> 0
+snapshots restore b18ab8f4-4de7-4924-babe-a2c4d9404ebf --decision /tmp/lab-desk-09fc514c/decision-b18ab8f4-4de7-4924-babe-a2c4d9404ebf.json --apply -> 5
+restore without a field decision refused: Meaning
+snapshots restore b18ab8f4-4de7-4924-babe-a2c4d9404ebf -> 0
+snapshots restore b18ab8f4-4de7-4924-babe-a2c4d9404ebf --decision /tmp/lab-desk-09fc514c/decision-b18ab8f4-4de7-4924-babe-a2c4d9404ebf.json --apply -> 0

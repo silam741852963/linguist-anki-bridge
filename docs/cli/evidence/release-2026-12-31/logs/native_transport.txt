@@ -1,0 +1,26 @@
+$ cargo test --locked -p linguist-application --test native_port -p linguist-cli --test native_commands
+exit 0
+
+
+running 6 tests
+test export_copies_only_a_package_matching_the_receipt ... ok
+test a_shared_owner_begins_once_and_a_batched_read_answers_later_reads ... ok
+test unverified_builds_and_missing_credentials_keep_writes_unavailable ... ok
+test a_new_collection_session_ends_the_poll_of_a_running_operation ... ok
+test mutations_poll_to_terminal_and_map_timeouts_and_refusals ... ok
+test a_transient_status_failure_is_retried_until_the_deadline ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+
+
+running 2 tests
+test an_unverified_companion_cannot_bind_or_write ... ok
+test plans_bind_records_the_verified_binding_in_a_new_revision ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+
+--- stderr ---
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/native_port.rs (target/debug/build/linguist-application/ab77e574f8911c40/out/native_port-ab77e574f8911c40)
+     Running tests/native_commands.rs (target/debug/build/linguist-cli/6472e7c0ac586b92/out/native_commands-6472e7c0ac586b92)

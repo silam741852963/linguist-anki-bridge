@@ -1,0 +1,31 @@
+vocab_split
+scenario vocab_split
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798686037602 -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans split-vocab a5d040ec-5be7-4b00-b056-79877267cc9f --template b998b60c-bf5c-4bcb-a65e-49ff2e8751d8 -> 0
+plans split-vocab a5d040ec-5be7-4b00-b056-79877267cc9f --request /tmp/lab-desk-83fd1d87/vocab-split.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f -> 0
+plans edit a5d040ec-5be7-4b00-b056-79877267cc9f --base-revision 2 --patch /tmp/lab-desk-83fd1d87/units.patch.json --save-draft -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve-history a5d040ec-5be7-4b00-b056-79877267cc9f --item b998b60c-bf5c-4bcb-a65e-49ff2e8751d8 --map 0=comprehension --actor desktop-scenario -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f SOURCE_HTML_TEXT_REVIEW:expression --decision /tmp/lab-desk-83fd1d87/decision-a562daae-38ea-422c-ad8e-56a5acdf62b7.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f SOURCE_HTML_TEXT_REVIEW:pronunciation --decision /tmp/lab-desk-83fd1d87/decision-de42bb4a-a619-4248-95c4-f61782730ce4.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-83fd1d87/decision-effb9c0a-c689-454f-8fb1-5198482dbc13.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f SOURCE_HTML_TEXT_REVIEW:expression --decision /tmp/lab-desk-83fd1d87/decision-d29f9b4a-ce41-4123-9262-4a77b0cade8e.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f SOURCE_HTML_TEXT_REVIEW:pronunciation --decision /tmp/lab-desk-83fd1d87/decision-708a2ac2-a428-450f-b903-c7ede2d529d1.json -> 4
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans resolve a5d040ec-5be7-4b00-b056-79877267cc9f GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-83fd1d87/decision-f9814599-d965-4939-8e09-2c24a838a925.json -> 0
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f --issues-only -> 0
+plans show a5d040ec-5be7-4b00-b056-79877267cc9f -> 0
+plans bind a5d040ec-5be7-4b00-b056-79877267cc9f --digest lab-jcs-v1:plan:9ba4f21f1223bf684ff2b652029bbaeef40f94bcc09996bd5779767fc2010e24 -> 0
+plans validate a5d040ec-5be7-4b00-b056-79877267cc9f --revision 11 -> 0
+plans approve a5d040ec-5be7-4b00-b056-79877267cc9f --revision 11 --digest lab-jcs-v1:plan:94e33a4ed6e4648f2f508a6618eae0e581b1e08ca5e9ad483f39606eeb2a6d6d --actor desktop-scenario -> 0
+apply a5d040ec-5be7-4b00-b056-79877267cc9f --revision 11 --split-group 77534695-5e4c-40be-ac70-06f7934acc74 --accept-schema-change --apply -> 0
+jobs rollback d46e7fbc-27c5-47d2-b5dc-9d06ecfe7bd2 --accept-schema-change --delete-unstudied-created --apply -> 0
+rollback -> {"checkpoint_id":"252da438-9b78-45b2-9533-d5a5db4f9072","collection_writes_enabled":true,"group_id":"d46e7fbc-27c5-47d2-b5dc-9d06ecfe7bd2","items":[{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"34bd9c2b3013516570367ef75f988e6c35fcfb76a4ba8bbbe18d4f6589876171","history_digest":"71becbba156f35dd0964c38a7ba4e8d11aec2449fc39e44ef86062499bc90181","kept_card_ids":[1798686037603],"lineage_id":"fdee69ce-e465-414a-b672-1094c38362f4","note_id":1798686037602,"observed_state_digest":"c9fc926a54b50b56c44eec7ef2578751c8fc880997305178bfad10fb80a4190d","removed_card_ids":[],"restore_operation":"b359b26a-cc9e-4855-a9f2-53b1a66453f7","restored_media":[],"schema_version":1,"session_epoch":"89c7d19a-0a50-4e9d-88de-07f2b8018850","target_operation":"7e100cf5-19c4-4809-825f-ccc65b27d66e","target_snapshot":"f3951f3c-98d2-429d-9bbf-8120a6cdc7f0"},"restore_operation":"b359b26a-cc9e-4855-a9f2-53b1a66453f7","resumed":false,"snapshot_id":"f3951f3c-98d2-429d-9bbf-8120a6cdc7f0","state":"committed","target_operation":"7e100cf5-19c4-4809-825f-ccc65b27d66e","target_state":"restored"}},{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[1798686041154],"evidence_digest":"4d3a12558a40881ab5527ec1c669975e0371ff3ddf03b22ddfb5803b455ab48f","history_digest":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","kept_card_ids":[],"lineage_id":"fdee69ce-e465-414a-b672-1094c38362f4","note_id":null,"observed_state_digest":"46dd9816d773a7a82546782bf98d0ba1e4871039a5a77588a90cd70e3e3ba849","removed_card_ids":[],"restore_operation":"f3988e36-d161-4674-8305-1a105936ace9","restored_media":[],"schema_version":1,"session_epoch":"89c7d19a-0a50-4e9d-88de-07f2b8018850","target_operation":"6a5b4bf8-a721-4f9f-be92-92d44171a126","target_snapshot":"00e6fa60-41fe-4c7a-9afa-9b23492175cc"},"restore_operation":"f3988e36-d161-4674-8305-1a105936ace9","resumed":false,"snapshot_id":"00e6fa60-41fe-4c7a-9afa-9b23492175cc","state":"committed","target_operation":"6a5b4bf8-a721-4f9f-be92-92d44171a126","target_state":"restored"}}],"mode":"rollback","schema_version":2}

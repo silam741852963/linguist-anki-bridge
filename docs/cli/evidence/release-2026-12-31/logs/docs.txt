@@ -1,0 +1,6 @@
+$ python3 docs/cli/validate.py
+exit 0
+
+PASS: 186 settings/30 groups; 97 operations, 19 algorithms, 27 packages; 81 Markdown files; routes, presets, links and defaults valid.
+
+--- stderr ---
