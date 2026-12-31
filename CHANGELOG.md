@@ -7,6 +7,7 @@
 - EV-11 benchmark (`scripts/model-benchmark.py`): measures the local model alone (`llm.provider=ollama`, `llm.fallback=[]`); the default fallback agents ran in its throwaway home and their "not logged in" text hid the real error codes. New `--model`; the report records `repair_attempts`.
 - EV-02 settings proof: every registry setting now names the test that sets it to a non-default value and asserts its effect, or for an unavailable value its refusal (`docs/cli/configuration/setting-proofs.json`, checked by `crates/linguist-config/tests/setting_proofs.rs`). 64 settings had no such test; they now do (retry backoff and jitter, backup limits, agent executables and models, API endpoint, logging retention, cache size, lease and heartbeat, among others). `jobs.pause_poll_ms` is observed through a private no-op idle-wait observer in the job loop.
 - Tests: the forced-colour UX test compares `doctor` key paths, not values, which differ between two runs.
+- Release check (cli-dev): `--msrv` refuses a missing or wrong toolchain (`MSRV_TOOLCHAIN_MISSING`, `MSRV_TOOLCHAIN_MISMATCH`) instead of running another cargo; logs keep the whole redacted output; gate records add `log_digest` of the archived log. Closes the three small WP-15 known limits.
 - Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
 
 ## 0.4.0 — 2026-12-31
