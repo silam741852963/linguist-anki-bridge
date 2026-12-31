@@ -85,7 +85,7 @@ pub fn manifest_digest(model: &ManagedModel) -> Result<String> {
     model.manifest_digest().map_err(|e| e.to_string())
 }
 
-fn observed_digest(model: &ObservedModel) -> Result<String> {
+pub(crate) fn observed_digest(model: &ObservedModel) -> Result<String> {
     linguist_core::model::ManifestProjection::new(
         &model.name,
         &model.fields,

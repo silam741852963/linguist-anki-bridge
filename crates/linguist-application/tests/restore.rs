@@ -70,8 +70,13 @@ fn basic_model() -> ObservedModel {
         id: BASIC_MODEL_ID,
         name: "Basic".into(),
         fields: vec!["Front".into(), "Back".into()],
-        templates: vec![],
-        css: String::new(),
+        templates: vec![linguist_core::model::Template {
+            name: "Card 1".into(),
+            ordinal: 0,
+            front: "{{Front}}".into(),
+            back: "{{FrontSide}}<hr id=answer>{{Back}}".into(),
+        }],
+        css: ".card { color: black; }".into(),
     }
 }
 
@@ -178,6 +183,27 @@ fn restore_after_later_study_restores_content_and_keeps_new_history() {
 }
 
 #[test]
+fn a_field_changed_back_to_its_original_value_needs_no_conflict_decision() {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    let (_, snapshot) = applied(&mut s, &mut anki, false);
+    anki.notes
+        .get_mut(&10)
+        .unwrap()
+        .fields
+        .insert("Meaning".into(), "to consume".into());
+    let plan = plan_restore(&s.store, &mut anki, snapshot, None).unwrap();
+    assert!(
+        !plan
+            .conflicts
+            .contains(&"RESTORE_FIELD_CONFLICT:Meaning".to_owned())
+    );
+    let field = plan.fields.iter().find(|f| f.field == "Meaning").unwrap();
+    assert!(!field.conflict);
+    assert_eq!(field.restored.as_deref(), Some("to consume"));
+}
+
+#[test]
 fn later_personal_edits_conflict_until_explicitly_merged() {
     let mut s = setup(Kind::Update);
     let mut anki = Anki::new(&s, Kind::Update);
@@ -268,6 +294,61 @@ fn later_personal_edits_conflict_until_explicitly_merged() {
         vec!["lab::connotation::neutral", "later", "mine", "old"]
     );
     assert_eq!(note.cards[0].deck_id, 777);
+}
+
+#[test]
+fn reverse_migration_blocks_when_the_original_model_manifest_has_changed() {
+    let source = basic_model();
+    // Capture and observed model reads use the same RI-05 projection on real template/CSS bytes.
+    assert_eq!(
+        model::ManifestProjection::new(
+            &source.name,
+            &source.fields,
+            &source.templates,
+            &source.css
+        )
+        .digest()
+        .unwrap(),
+        BASIC_SOURCE_DIGEST
+    );
+    for edit_css in [false, true] {
+        let mut s = setup(Kind::Migrate);
+        let mut anki = Anki::new(&s, Kind::Migrate);
+        let (_, snapshot) = applied(&mut s, &mut anki, true);
+        assert_eq!(
+            s.store.snapshot(snapshot).unwrap().snapshot.originals[0].model_manifest,
+            BASIC_SOURCE_DIGEST
+        );
+        anki.models.push(source.clone());
+        let plan = plan_restore(&s.store, &mut anki, snapshot, None).unwrap();
+        assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+        let model = anki.models.last_mut().unwrap();
+        if edit_css {
+            model.css.push_str("/* user edit */");
+        } else {
+            model.templates[0].front.push_str("<!-- user edit -->");
+        }
+        let plan = plan_restore(&s.store, &mut anki, snapshot, None).unwrap();
+        assert!(
+            plan.blockers
+                .iter()
+                .any(|b| b.starts_with("RESTORE_SOURCE_MODEL_CHANGED")),
+            "{:?}",
+            plan.blockers
+        );
+        let mutations = anki.mutations();
+        assert!(
+            restore_with(
+                &mut s,
+                &mut anki,
+                snapshot,
+                |d| d.accept_schema_change = true,
+                &[BASIC_MODEL_ID, V2_MODEL_ID]
+            )
+            .is_err()
+        );
+        assert_eq!(anki.mutations(), mutations);
+    }
 }
 
 #[test]
@@ -475,6 +556,37 @@ fn colliding_original_media_uses_a_safe_alternate_name() {
         anki.notes[&10].fields["Audio"],
         format!("[sound:{alternate}]")
     );
+}
+
+#[test]
+fn an_unrewritable_colliding_media_reference_blocks_restore_before_any_effect() {
+    let mut s = setup_with(Kind::UpdateMedia, |doc| {
+        doc.sources[0]
+            .fields
+            .insert("Audio".into(), "<img src=pic.png>".into());
+        doc.archives[0]
+            .original_fields
+            .insert("Audio".into(), "<img src=pic.png>".into());
+    });
+    let mut anki = Anki::new(&s, Kind::UpdateMedia);
+    anki.notes
+        .get_mut(&10)
+        .unwrap()
+        .fields
+        .insert("Audio".into(), "<img src=pic.png>".into());
+    anki.put_media("pic.png", ORIGINAL_AUDIO);
+    let (_, snapshot) = applied(&mut s, &mut anki, false);
+    anki.put_media("pic.png", b"a different picture");
+    let plan = plan_restore(&s.store, &mut anki, snapshot, None).unwrap();
+    assert!(
+        plan.blockers
+            .contains(&"RESTORE_MEDIA_REFERENCE_UNREWRITABLE:pic.png".to_owned()),
+        "{:?}",
+        plan.blockers
+    );
+    let mutations = anki.mutations();
+    assert!(restore_with(&mut s, &mut anki, snapshot, |_| {}, &[]).is_err());
+    assert_eq!(anki.mutations(), mutations);
 }
 
 #[test]

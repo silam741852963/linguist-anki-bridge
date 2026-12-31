@@ -505,7 +505,6 @@ pub fn create_checkpoint(
         };
         return Err(reject(&mut journal, code.into()));
     }
-    let _ = fs::remove_file(&temporary);
     let finalized = sync_parent(&output).and_then(|_| {
         let (final_size, final_sha) = sha256_file(&output, request.limits.max_package_bytes)?;
         if final_size != size || final_sha != sha256 {
@@ -576,6 +575,7 @@ pub fn create_checkpoint(
         });
         return Err(failed(&journal, recorded.err().unwrap_or(code)));
     }
+    let _ = fs::remove_file(&temporary);
     if let Err(code) = journal.advance(|j| {
         j.steps[0].state = StepState::Verified;
         j.state = OperationState::Committed;
@@ -838,9 +838,10 @@ pub fn verify_registered(
 
 /// Close an interrupted checkpoint journal (process exit during export or
 /// verification). A native export never changes collection state, so the
-/// journal ends `failed_before_write` with `CHECKPOINT_ABANDONED`; only this
-/// operation's create-new temporary package in `output_dir` is removed. A
-/// journal whose receipt was saved is never abandoned.
+/// journal ends `failed_before_write` with `CHECKPOINT_ABANDONED`; this
+/// operation's temporary package and any final hard link to it in `output_dir`
+/// are removed. A saved receipt instead finalizes the journal and keeps the
+/// verified artifact. Files in other output directories need manual handling.
 pub fn abandon_checkpoint(
     store: &mut Store,
     lease: &LeaseToken,
@@ -853,14 +854,28 @@ pub fn abandon_checkpoint(
     if journal.steps.len() != 1 || journal.steps[0].action != "export_checkpoint" {
         return Err("CHECKPOINT_JOURNAL_REQUIRED".into());
     }
-    if store.checkpoint(journal.backup_id).is_ok() {
-        return Err("CHECKPOINT_RECEIPT_EXISTS: the checkpoint was verified and saved".into());
-    }
     if matches!(
         journal.state,
         OperationState::Committed | OperationState::FailedBeforeWrite
     ) {
         return Ok(journal.clone());
+    }
+    let saved = store.checkpoint(journal.backup_id).ok();
+    if saved
+        .as_ref()
+        .is_some_and(|record| record.operation_id != operation)
+    {
+        return Err("CHECKPOINT_RECEIPT_EXISTS: receipt belongs to another operation".into());
+    }
+    let mut journal = Journal { store, version };
+    if saved.is_some() {
+        if journal.version.journal.state == OperationState::NeedsRecovery {
+            journal.advance(|j| j.state = OperationState::Verifying)?;
+        }
+        journal.advance(|j| {
+            j.steps[0].state = StepState::Verified;
+            j.state = OperationState::Committed;
+        })?;
     }
     let suffix = format!(".lab-tmp-{}", operation.simple());
     if let Ok(entries) = fs::read_dir(output_dir) {
@@ -871,11 +886,31 @@ pub fn abandon_checkpoint(
                 && name.ends_with(&suffix)
                 && entry.file_type().is_ok_and(|t| t.is_file())
             {
+                // Only the surviving temporary link proves that an unreceipted
+                // final artifact belongs to this operation. Never follow symlinks.
+                #[cfg(unix)]
+                if saved.is_none() {
+                    use std::os::unix::fs::MetadataExt;
+                    let final_name = &name[1..name.len() - suffix.len()];
+                    let final_path = output_dir.join(final_name);
+                    if let (Ok(temporary), Ok(final_file)) = (
+                        fs::symlink_metadata(entry.path()),
+                        fs::symlink_metadata(&final_path),
+                    ) && final_file.is_file()
+                        && temporary.dev() == final_file.dev()
+                        && temporary.ino() == final_file.ino()
+                    {
+                        fs::remove_file(final_path)
+                            .map_err(|_| "CHECKPOINT_ARTIFACT_REMOVE_FAILED")?;
+                    }
+                }
                 fs::remove_file(entry.path()).map_err(|_| "CHECKPOINT_TEMPORARY_REMOVE_FAILED")?;
             }
         }
     }
-    let mut journal = Journal { store, version };
+    if saved.is_some() {
+        return Ok(journal.version.journal);
+    }
     journal.advance(|j| {
         if j.steps[0].state != StepState::ObservedFailure {
             j.steps[0].state = StepState::ObservedFailure;

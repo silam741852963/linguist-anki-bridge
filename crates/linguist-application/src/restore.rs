@@ -572,7 +572,7 @@ fn plan_inner(
         let cur = note.fields.get(name).cloned();
         let changed_by_apply = orig != app;
         let changed_later = cur != app;
-        let conflict = changed_later && (changed_by_apply || model_change);
+        let conflict = changed_later && cur != orig && (changed_by_apply || model_change);
         let in_restored_model = orig.is_some();
         let choice = decision.and_then(|d| d.fields.get(name));
         let restored = match (choice, in_restored_model) {
@@ -640,7 +640,13 @@ fn plan_inner(
     let mut reverse = None;
     if let Some(forward) = migration {
         let models = port.models_named(&original_name(&intent))?;
-        if !models.iter().any(|m| m.id == forward.source_model_id) {
+        if let Some(model) = models.iter().find(|m| m.id == forward.source_model_id) {
+            if crate::model_install::observed_digest(model)? != original.model_manifest {
+                plan.blockers.push(
+                    "RESTORE_SOURCE_MODEL_CHANGED: the original note type manifest changed after apply".into(),
+                );
+            }
+        } else {
             plan.blockers.push(
                 "RESTORE_SOURCE_MODEL_MISSING: the original note type no longer exists; it is never recreated or overwritten".into(),
             );
@@ -863,6 +869,14 @@ fn plan_inner(
                     if let Some(value) = &mut diff.restored {
                         *value = rewrite_reference(value, &name, &alternate);
                     }
+                }
+                if crate::capture::discover_media(&restored_fields, 100 * 1024 * 1024, 10000)?
+                    .references
+                    .iter()
+                    .any(|reference| reference.filename == name)
+                {
+                    plan.blockers
+                        .push(format!("RESTORE_MEDIA_REFERENCE_UNREWRITABLE:{name}"));
                 }
                 consequence.restored_name = Some(alternate);
             }

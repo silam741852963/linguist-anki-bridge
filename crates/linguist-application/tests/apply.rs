@@ -7,6 +7,36 @@ use common::*;
 // ---------- tests ----------
 
 #[test]
+fn snapshot_exports_include_both_after_state_evidence_assets() {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    let request = s.request();
+    let outcome = apply_item(&mut s.store, &s.token, &mut anki, &request).unwrap();
+    assert_eq!(outcome.state, OperationState::Committed);
+    let snapshot = outcome.snapshot_id.unwrap();
+    let after = s.store.snapshot(snapshot).unwrap().after.unwrap();
+    let output = s.root.join("out/snapshot.json");
+    linguist_application::export::export_snapshot(&s.store, snapshot, &output).unwrap();
+    let bundle: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(output).unwrap()).unwrap();
+    for digest in [
+        after.evidence_digest,
+        after.readback.unwrap().observed_state_digest,
+    ] {
+        for assets in [&bundle["manifest"]["assets"], &bundle["asset_data"]] {
+            assert!(
+                assets
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|asset| asset["digest"] == digest),
+                "missing {digest}"
+            );
+        }
+    }
+}
+
+#[test]
 fn create_commits_with_marker_snapshot_receipt_and_owner_release() {
     let mut s = setup(Kind::CreateWithMedia);
     let mut anki = Anki::new(&s, Kind::CreateWithMedia);

@@ -615,6 +615,152 @@ fn content_only_checkpoint_cannot_authorize_schema_action() {
     );
 }
 
+#[test]
+fn abandoning_a_checkpoint_with_a_saved_receipt_commits_and_keeps_the_artifact() {
+    for needs_recovery in [false, true] {
+        let f = Fixture::new();
+        let mut store = f.store();
+        let token = lease(&mut store);
+        let outcome = create_checkpoint(
+            &mut store,
+            &token,
+            &mut exporter(Behavior::Write(FULL)),
+            f.request("saved.colpkg", None),
+        )
+        .unwrap();
+        let operation = outcome.journal_id;
+        // Simulate a crash after receipt publication but before the final journal event.
+        let db = rusqlite::Connection::open(f.root.join("state/state.sqlite3")).unwrap();
+        db.execute_batch("DROP TRIGGER journal_events_no_delete;")
+            .unwrap();
+        let head = store.journal(operation).unwrap().sequence;
+        db.execute(
+            "UPDATE journal_heads SET sequence=?1 WHERE operation=?2",
+            rusqlite::params![head - 1, operation.to_string()],
+        )
+        .unwrap();
+        db.execute(
+            "DELETE FROM journal_events WHERE operation=?1 AND sequence=?2",
+            rusqlite::params![operation.to_string(), head],
+        )
+        .unwrap();
+        drop(db);
+        let temporary = f.output(&format!(".saved.colpkg.lab-tmp-{}", operation.simple()));
+        std::fs::hard_link(&outcome.record.receipt.path, &temporary).unwrap();
+        assert_eq!(
+            store.journal(operation).unwrap().journal.state,
+            OperationState::Verifying
+        );
+        if needs_recovery {
+            let version = store.journal(operation).unwrap();
+            let mut recovering = version.journal.clone();
+            recovering.state = OperationState::NeedsRecovery;
+            store.append_journal(&recovering, Some(&version)).unwrap();
+        }
+        let journal = linguist_application::backup::abandon_checkpoint(
+            &mut store,
+            &token,
+            operation,
+            &f.root.join("out"),
+        )
+        .unwrap();
+        assert_eq!(journal.state, OperationState::Committed);
+        assert_eq!(journal.steps[0].state, StepState::Verified);
+        assert!(Path::new(&outcome.record.receipt.path).exists());
+        assert!(!temporary.exists());
+        let head = store.journal(operation).unwrap().sequence;
+        linguist_application::backup::abandon_checkpoint(
+            &mut store,
+            &token,
+            operation,
+            &f.root.join("out"),
+        )
+        .unwrap();
+        assert_eq!(store.journal(operation).unwrap().sequence, head);
+    }
+}
+
+fn interrupted_checkpoint(store: &mut Store) -> Uuid {
+    use linguist_core::records::{JournalStep, OperationJournal};
+    let operation = Uuid::new_v4();
+    let mut journal = OperationJournal {
+        id: operation,
+        group_id: None,
+        approval_digest: "checkpoint".into(),
+        binding: binding(),
+        snapshot_id: operation,
+        backup_id: Uuid::new_v4(),
+        state: OperationState::Prepared,
+        steps: vec![JournalStep {
+            id: Uuid::new_v4(),
+            action: "export_checkpoint".into(),
+            payload_digest: "payload".into(),
+            precondition_digest: "pre".into(),
+            expected_post_digest: "post".into(),
+            state: StepState::IntentRecorded,
+            observed_digest: None,
+        }],
+        issues: vec![],
+    };
+    let mut version = store.append_journal(&journal, None).unwrap();
+    for state in [
+        OperationState::Preflight,
+        OperationState::Checkpointed,
+        OperationState::Mutating,
+    ] {
+        journal.state = state;
+        if state == OperationState::Mutating {
+            journal.steps[0].state = StepState::RequestStarted;
+        }
+        version = store.append_journal(&journal, Some(&version)).unwrap();
+    }
+    operation
+}
+
+#[test]
+fn abandoning_an_unreceipted_checkpoint_removes_the_hard_linked_orphan() {
+    let f = Fixture::new();
+    let mut store = f.store();
+    let token = lease(&mut store);
+    let operation = interrupted_checkpoint(&mut store);
+    let temporary = f.output(&format!(".orphan.colpkg.lab-tmp-{}", operation.simple()));
+    let final_path = f.output("orphan.colpkg");
+    std::fs::write(&temporary, b"package").unwrap();
+    std::fs::hard_link(&temporary, &final_path).unwrap();
+    let journal = linguist_application::backup::abandon_checkpoint(
+        &mut store,
+        &token,
+        operation,
+        &f.root.join("out"),
+    )
+    .unwrap();
+    assert_eq!(journal.state, OperationState::FailedBeforeWrite);
+    assert!(!temporary.exists());
+    assert!(!final_path.exists());
+}
+
+#[test]
+fn abandoning_a_checkpoint_preserves_an_unrelated_final_file() {
+    let f = Fixture::new();
+    let mut store = f.store();
+    let token = lease(&mut store);
+    let operation = interrupted_checkpoint(&mut store);
+    let temporary = f.output(&format!(".other.colpkg.lab-tmp-{}", operation.simple()));
+    let final_path = f.output("other.colpkg");
+    std::fs::write(&temporary, b"package").unwrap();
+    std::fs::write(&final_path, b"unrelated").unwrap();
+    let journal = linguist_application::backup::abandon_checkpoint(
+        &mut store,
+        &token,
+        operation,
+        &f.root.join("out"),
+    )
+    .unwrap();
+    assert_eq!(journal.state, OperationState::FailedBeforeWrite);
+    assert!(!temporary.exists());
+    assert_eq!(std::fs::read(final_path).unwrap(), b"unrelated");
+}
+
 // ---------- model installation ----------
 
 #[derive(Clone, Copy, PartialEq)]

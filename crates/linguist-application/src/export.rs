@@ -251,7 +251,7 @@ pub fn export_snapshot(
 ) -> Result<ExportReceipt, String> {
     let path = destination(path)?;
     let record = store.snapshot(snapshot)?;
-    let digests: BTreeSet<String> = record
+    let mut digests: BTreeSet<String> = record
         .snapshot
         .archives
         .iter()
@@ -264,6 +264,12 @@ pub fn export_snapshot(
                 .map(|asset| asset.digest.clone()),
         )
         .collect();
+    if let Some(after) = &record.after {
+        digests.insert(after.evidence_digest.clone());
+        if let Some(readback) = &after.readback {
+            digests.insert(readback.observed_state_digest.clone());
+        }
+    }
     let assets = asset_list(store, digests)?;
     let manifest = SnapshotExportManifest {
         schema_version: 2,

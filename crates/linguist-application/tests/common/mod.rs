@@ -135,7 +135,7 @@ pub const V2_SOURCE_DIGEST: &str =
 pub const GRAMMAR_MODEL_ID: i64 = 1002;
 pub const GRAMMAR_DIGEST: &str = "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0";
 pub const BASIC_SOURCE_DIGEST: &str =
-    "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0";
+    "4a0765320408128094a364a996efab743997d0317994ddfd1320063a25dac457";
 pub const TARGET_DECK: i64 = 500;
 pub const HOME_DECK: i64 = 400;
 pub const AUDIO: &[u8] = b"OggS approved disposable audio bytes";
