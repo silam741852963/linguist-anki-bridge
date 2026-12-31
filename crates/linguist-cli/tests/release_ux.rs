@@ -1008,3 +1008,24 @@ fn versioned_command_examples_use_existing_commands_and_flags() {
     }
     assert!(checked >= 30, "{checked}");
 }
+
+#[test]
+fn the_arch_package_recipe_follows_the_crate_version_and_installs_existing_files() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let recipe = std::fs::read_to_string(root.join("packaging/arch/PKGBUILD")).unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(
+        recipe
+            .lines()
+            .any(|line| line == format!("pkgver={version}"))
+    );
+    assert!(recipe.contains(&format!("printf \"{version}.r%s.g%s\"")));
+    let installed: Vec<&str> = recipe
+        .split_whitespace()
+        .filter(|word| word.starts_with("docs/") || *word == "LICENSE")
+        .collect();
+    assert!(installed.len() >= 2, "{installed:?}");
+    for path in installed {
+        assert!(root.join(path).is_file(), "{path}");
+    }
+}

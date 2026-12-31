@@ -273,6 +273,7 @@ class NativeRuntimeTest(unittest.TestCase):
         stored = self.status(session, operation)
         self.assertEqual(stored["receipt"], {"filename": "eat.ogg", "sha256": digest,
                                              "size_bytes": len(data)})
+        self.assertFalse((self.runtime.staging_dir / digest).exists())
         media = self.call("labInspect", kind="media_bytes", filename="eat.ogg", max_bytes=1024,
                           session_epoch=session["session_epoch"])
         self.assertEqual(base64.b64decode(media), data)

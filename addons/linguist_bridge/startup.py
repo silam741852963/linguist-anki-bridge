@@ -139,6 +139,7 @@ class NativeRuntime(ReadOnlyRuntime):
         self._gui_hooks = gui_hooks
         self._own_export = None
         self.staging_dir = _private_dir(root / "staging")
+        _discard_files(self.staging_dir)
         self.exports_dir = _private_dir(root / "exports")
 
     def export_path(self, operation_id):
@@ -211,6 +212,17 @@ def _private_dir(path):
             or stat.S_IMODE(info.st_mode) != 0o700):
         raise StartupError("BRIDGE_STATE_DIRECTORY_INVALID")
     return path
+
+
+def _discard_files(directory):
+    """Drop media staged by an earlier run; the client stages again per operation."""
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if entry.is_file(follow_symlinks=False):
+                try:
+                    os.unlink(entry.path)
+                except OSError:
+                    pass
 
 
 def _state_root(main_window):
