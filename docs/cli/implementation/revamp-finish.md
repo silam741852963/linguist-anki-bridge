@@ -260,3 +260,22 @@ Reclassify those plans from a fresh base instead.
   - Verified unattended: auto wrap 02:23, resume 06:00, cap 06:08 (careful
     mode on), resume 11:00 at 1/1, wrap 11:25 (Codex cap until 16:01).
   - Commits ed3dbdf..b7746b1 not pushed yet.
+- 2026-10-29 to 12-31: the campaign ran to the end over many sessions;
+  each finding was fixed in code with a test and a `CHANGELOG.md` entry
+  (see the 0.4.0 section). The fix-up items above were done inside the
+  main campaign: multi-word notes split (`plans split-vocab`), keigo drills
+  converted to `Linguist Drill v1` (WP-28), 歩留まり merged.
+- 2026-12-31: **revamp done.**
+  - No note is left on `2. Picture Words` or `Cơ bản`. Campaign
+    42e5a4e4 closed with 18,957 notes applied; the last were 浅草, 木曽川,
+    幕張インターナショナルスクール (Japanese names, fixed 2328eb3) and B.C.
+    (Cambridge 403 fallback).
+  - Follow-up campaign `7ad8b7df-9b3b-4934-b50d-886e743346bf` redid 冠
+    (court cap, sense set by hand), merged 日間 into 間 (かん) and redrafted
+    "leave someone/something out"; closed.
+  - The user syncs to AnkiWeb and chooses **Upload** (pending at the time
+    of writing).
+  - Release **v0.4.0** published the same day (main 484af61, release check
+    on cli-dev `release-2026-12-31`: 12 of 14 gates, EV-02 blocked, EV-11
+    benchmark not run). The binary is installed as
+    `~/.local/bin/linguist-anki-bridge`.
