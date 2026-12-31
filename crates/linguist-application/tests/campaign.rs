@@ -141,6 +141,7 @@ struct World {
     spent: BTreeSet<String>,
     /// Notes whose document has an empty example list.
     bare: BTreeSet<String>,
+    drafting_off: bool,
     /// Notes whose document's expression is this word (none otherwise).
     words: BTreeMap<String, String>,
     read_retries: u32,
@@ -163,6 +164,7 @@ struct World {
     /// The next policy passes find the companion without its collection
     /// session (Anki reopening the collection): conflict, exit 5.
     no_session: u32,
+    anki_down: bool,
     /// The next apply runs halt because the companion lost its collection
     /// session, before writing anything.
     apply_halts: u32,
@@ -242,7 +244,8 @@ impl FakeCli {
                     .map(|n| json!({"issue": {"id": "STAGED_RENDER_MISMATCH:document", "code": "STAGED_RENDER_MISMATCH"}, "request_identity": {"document_id": doc(n)}})))
                 .collect();
             let groups: Vec<Value> = w.split.iter().map(|(anchor, units)| json!({"id": GROUP, "anchor_document": doc(anchor), "units": units})).collect();
-            let mut v = json!({"revision": p.revision, "digest": format!("d{}", p.revision), "issues": open, "grammar_groups": groups});
+            let mut v = json!({"revision": p.revision, "digest": format!("d{}", p.revision), "issues": open, "grammar_groups": groups,
+                "settings": {"values": {"llm.enabled": !w.drafting_off}}});
             if !issues_only {
                 v["documents"] = p.notes.iter().map(|n| json!({"id": doc(n),
                     "issues": if w.outage.get(n).is_some_and(|left| *left > 0) { json!([{"code": "AUDIO_SYNTHESIS_FAILED", "message": "VOICEVOX_UNAVAILABLE: engine down; no audio candidate was staged. Audio is optional."}]) }
@@ -359,7 +362,11 @@ impl FakeCli {
                 w.no_session -= 1;
                 Output {
                     code: 5,
-                    json: json!({"outcome": {"conflict": {"error": "CAPABILITY_UNAVAILABLE: the companion declares no mutation variants (API key or collection session missing)"}}}),
+                    json: if w.anki_down {
+                        json!({"outcome": {"conflict": {"document_id": "d", "error": "ANKI_DEPENDENCY_UNAVAILABLE", "index": 0, "issue_id": "SOURCE_NATIVE_HISTORY_REVIEW:document", "pass": 1}}})
+                    } else {
+                        json!({"outcome": {"conflict": {"error": "CAPABILITY_UNAVAILABLE: the companion declares no mutation variants (API key or collection session missing)"}}})
+                    },
                     stderr: String::new(),
                 }
             }
@@ -1510,7 +1517,9 @@ fn a_note_whose_word_became_several_is_split_not_deferred() {
     assert!(!data.deferred.contains_key("101"), "{:?}", data.deferred);
     assert!(data.split_candidates.contains(&"101".to_owned()));
     assert!(
-        data.needs["101"].iter().any(|n| n.starts_with("SPLIT_CANDIDATE")),
+        data.needs["101"]
+            .iter()
+            .any(|n| n.starts_with("SPLIT_CANDIDATE")),
         "{:?}",
         data.needs
     );
@@ -1546,6 +1555,37 @@ fn a_note_drafted_without_an_example_is_deferred_and_not_requeued() {
     // `campaign-session.sh` requeues with `--except "hand look"`.
     assert!(reason.contains("hand look"), "{reason}");
     assert!(!data.deferred.contains_key("102"), "{:?}", data.deferred);
+}
+
+#[test]
+fn with_drafting_off_a_note_without_examples_is_not_deferred() {
+    // 0.4.0 release check: the desktop campaign scenario runs with
+    // `llm.enabled=false`; every note has no examples because nothing is
+    // drafted, and each was deferred as if its drafts had come back bare.
+    let root = std::env::temp_dir().join(format!("lab-campaign-bare4-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    {
+        let mut w = cli.world.lock().unwrap();
+        w.bare.insert("101".into());
+        w.drafting_off = true;
+    }
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    let ctx = context(&root, id, &cli, &anki, &clock);
+    for _ in 0..3 {
+        ctx.tick(600).unwrap();
+    }
+    let record = linguist_store::Store::read_only(&root)
+        .unwrap()
+        .campaign_batch(id, 1)
+        .unwrap();
+    let data = BatchData::from_value(&record.data).unwrap();
+    assert!(data.deferred.is_empty(), "{:?}", data.deferred);
 }
 
 #[test]
@@ -1696,6 +1736,38 @@ fn a_review_without_the_companion_session_waits_and_never_pauses() {
         clock: AtomicU64::new(1000),
     };
     cli.world.lock().unwrap().no_session = 40;
+    let anki = FakeAnki(&cli);
+    let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
+    for _ in 0..4 {
+        let ctx = context(&root, id, &cli, &anki, &clock);
+        ctx.tick(600).unwrap();
+    }
+    let store = linguist_store::Store::read_only(&root).unwrap();
+    assert_eq!(store.campaign(id).unwrap().status, "running");
+    for b in store.campaign_batches(id).unwrap() {
+        assert_eq!(BatchData::from_value(&b.data).unwrap().step_failures, 0);
+    }
+    cli.world.lock().unwrap().no_session = 0;
+    assert_eq!(drive(&root, id, &cli, None), 0);
+}
+
+/// 0.4.0 release check: Anki crashed during an apply, and a review running
+/// meanwhile read the native history while Anki was down; three such reviews
+/// paused the campaign.
+#[test]
+fn a_review_while_anki_is_down_waits_and_never_pauses() {
+    let root = std::env::temp_dir().join(format!("lab-campaign-down-{}", Uuid::new_v4()));
+    let id = create(&root, spec(false), world_notes()[..2].to_vec());
+    let cli = FakeCli {
+        world: Mutex::default(),
+        kill_after: AtomicU64::new(0),
+        clock: AtomicU64::new(1000),
+    };
+    {
+        let mut w = cli.world.lock().unwrap();
+        w.no_session = 40;
+        w.anki_down = true;
+    }
     let anki = FakeAnki(&cli);
     let clock = || cli.clock.fetch_add(10, Ordering::SeqCst);
     for _ in 0..4 {

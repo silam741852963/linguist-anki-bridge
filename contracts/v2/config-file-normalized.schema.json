@@ -553,6 +553,14 @@
           "x-scope": "purpose",
           "x-sensitive": false
         },
+        "llm.agents.auto_order": {
+          "default": true,
+          "description": "Choose the drafting order of Codex and Claude Code from the usage windows they last reported: a provider near its weekly limit goes last, and of the others the one with the most unused share per hour before a window resets goes first, so capacity about to expire is used. false keeps the order of llm.provider and llm.fallback. A local provider keeps its place.",
+          "type": "boolean",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
         "llm.agents.budget_window_seconds": {
           "default": 18000,
           "description": "The sliding window of llm.agents.max_calls_per_window (default five hours, a Codex usage window).",
@@ -650,6 +658,29 @@
           "x-scope": "purpose",
           "x-sensitive": false
         },
+        "llm.agents.manager": {
+          "default": "claude_code",
+          "description": "The provider whose usage the campaign's manager session shares (the agent that watches, approves and steers a run). Its five-hour window is capped by llm.agents.manager_window_ceiling_percent.",
+          "enum": [
+            "claude_code",
+            "codex"
+          ],
+          "maxLength": 1048576,
+          "type": "string",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
+        "llm.agents.manager_window_ceiling_percent": {
+          "default": 80,
+          "description": "Hard ceiling on the share of its five-hour window that drafting may use on the manager's provider (llm.agents.manager), whatever its max_window_percent says (0 = no ceiling). The rest stays free for the manager session to observe and manage the run.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
         "llm.agents.max_calls_per_window": {
           "default": 0,
           "description": "Calls each agent or API may start in llm.agents.budget_window_seconds (0 = no budget). A provider that spent it is skipped like one at its usage limit until the window frees, so the rest of llm.fallback drafts and a shared quota is never run out.",
@@ -675,6 +706,16 @@
           "description": "Deadline for one agent or API generation.",
           "maximum": 3600,
           "minimum": 30,
+          "type": "integer",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
+        "llm.agents.weekly_guard_percent": {
+          "default": 80,
+          "description": "Share of its weekly usage limit from which Codex or Claude Code moves to the end of the drafting chain until its week resets (0 = never), so the other provider carries the work. The weekly share is read from the same runs as the five-hour window (llm.agents.<provider>.max_window_percent must be set for the provider to report it); a provider that reports none is not moved.",
+          "maximum": 100,
+          "minimum": 0,
           "type": "integer",
           "x-consumer": "generation",
           "x-scope": "purpose",
@@ -1982,6 +2023,14 @@
           "x-scope": "purpose",
           "x-sensitive": false
         },
+        "llm.agents.auto_order": {
+          "default": true,
+          "description": "Choose the drafting order of Codex and Claude Code from the usage windows they last reported: a provider near its weekly limit goes last, and of the others the one with the most unused share per hour before a window resets goes first, so capacity about to expire is used. false keeps the order of llm.provider and llm.fallback. A local provider keeps its place.",
+          "type": "boolean",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
         "llm.agents.budget_window_seconds": {
           "default": 18000,
           "description": "The sliding window of llm.agents.max_calls_per_window (default five hours, a Codex usage window).",
@@ -2079,6 +2128,29 @@
           "x-scope": "purpose",
           "x-sensitive": false
         },
+        "llm.agents.manager": {
+          "default": "claude_code",
+          "description": "The provider whose usage the campaign's manager session shares (the agent that watches, approves and steers a run). Its five-hour window is capped by llm.agents.manager_window_ceiling_percent.",
+          "enum": [
+            "claude_code",
+            "codex"
+          ],
+          "maxLength": 1048576,
+          "type": "string",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
+        "llm.agents.manager_window_ceiling_percent": {
+          "default": 80,
+          "description": "Hard ceiling on the share of its five-hour window that drafting may use on the manager's provider (llm.agents.manager), whatever its max_window_percent says (0 = no ceiling). The rest stays free for the manager session to observe and manage the run.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
         "llm.agents.max_calls_per_window": {
           "default": 0,
           "description": "Calls each agent or API may start in llm.agents.budget_window_seconds (0 = no budget). A provider that spent it is skipped like one at its usage limit until the window frees, so the rest of llm.fallback drafts and a shared quota is never run out.",
@@ -2104,6 +2176,16 @@
           "description": "Deadline for one agent or API generation.",
           "maximum": 3600,
           "minimum": 30,
+          "type": "integer",
+          "x-consumer": "generation",
+          "x-scope": "purpose",
+          "x-sensitive": false
+        },
+        "llm.agents.weekly_guard_percent": {
+          "default": 80,
+          "description": "Share of its weekly usage limit from which Codex or Claude Code moves to the end of the drafting chain until its week resets (0 = never), so the other provider carries the work. The weekly share is read from the same runs as the five-hour window (llm.agents.<provider>.max_window_percent must be set for the provider to report it); a provider that reports none is not moved.",
+          "maximum": 100,
+          "minimum": 0,
           "type": "integer",
           "x-consumer": "generation",
           "x-scope": "purpose",
@@ -3280,6 +3362,14 @@
       "x-scope": "global",
       "x-sensitive": false
     },
+    "harvest.known_in_all_decks": {
+      "default": true,
+      "description": "Count the words of every deck of the collection as known, not only the purpose's deck: a word that has a card in any deck is not suggested again.",
+      "type": "boolean",
+      "x-consumer": "word harvester",
+      "x-scope": "global",
+      "x-sensitive": false
+    },
     "helpers.max_output_mb": {
       "default": 20,
       "description": "Bound helper stdout/protocol output; excess is typed error, never truncate valid evidence.",
@@ -3585,6 +3675,14 @@
       "x-scope": "purpose",
       "x-sensitive": false
     },
+    "llm.agents.auto_order": {
+      "default": true,
+      "description": "Choose the drafting order of Codex and Claude Code from the usage windows they last reported: a provider near its weekly limit goes last, and of the others the one with the most unused share per hour before a window resets goes first, so capacity about to expire is used. false keeps the order of llm.provider and llm.fallback. A local provider keeps its place.",
+      "type": "boolean",
+      "x-consumer": "generation",
+      "x-scope": "purpose",
+      "x-sensitive": false
+    },
     "llm.agents.budget_window_seconds": {
       "default": 18000,
       "description": "The sliding window of llm.agents.max_calls_per_window (default five hours, a Codex usage window).",
@@ -3682,6 +3780,29 @@
       "x-scope": "purpose",
       "x-sensitive": false
     },
+    "llm.agents.manager": {
+      "default": "claude_code",
+      "description": "The provider whose usage the campaign's manager session shares (the agent that watches, approves and steers a run). Its five-hour window is capped by llm.agents.manager_window_ceiling_percent.",
+      "enum": [
+        "claude_code",
+        "codex"
+      ],
+      "maxLength": 1048576,
+      "type": "string",
+      "x-consumer": "generation",
+      "x-scope": "purpose",
+      "x-sensitive": false
+    },
+    "llm.agents.manager_window_ceiling_percent": {
+      "default": 80,
+      "description": "Hard ceiling on the share of its five-hour window that drafting may use on the manager's provider (llm.agents.manager), whatever its max_window_percent says (0 = no ceiling). The rest stays free for the manager session to observe and manage the run.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer",
+      "x-consumer": "generation",
+      "x-scope": "purpose",
+      "x-sensitive": false
+    },
     "llm.agents.max_calls_per_window": {
       "default": 0,
       "description": "Calls each agent or API may start in llm.agents.budget_window_seconds (0 = no budget). A provider that spent it is skipped like one at its usage limit until the window frees, so the rest of llm.fallback drafts and a shared quota is never run out.",
@@ -3707,6 +3828,16 @@
       "description": "Deadline for one agent or API generation.",
       "maximum": 3600,
       "minimum": 30,
+      "type": "integer",
+      "x-consumer": "generation",
+      "x-scope": "purpose",
+      "x-sensitive": false
+    },
+    "llm.agents.weekly_guard_percent": {
+      "default": 80,
+      "description": "Share of its weekly usage limit from which Codex or Claude Code moves to the end of the drafting chain until its week resets (0 = never), so the other provider carries the work. The weekly share is read from the same runs as the five-hour window (llm.agents.<provider>.max_window_percent must be set for the provider to report it); a provider that reports none is not moved.",
+      "maximum": 100,
+      "minimum": 0,
       "type": "integer",
       "x-consumer": "generation",
       "x-scope": "purpose",

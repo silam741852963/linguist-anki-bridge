@@ -335,7 +335,16 @@ impl Client {
                 // (a checkpoint export) or indexes: a read is asked again after
                 // a pause (campaign: ANKI_READ_TIMEOUT on approve and on a
                 // checkpoint export). A write is never resent here.
-                Err(e) if e.is_timeout() && action.read_only() && attempt < 3 => {
+                // An operation status poll is never retried here: its caller
+                // polls again within the write's own deadline, and a retry
+                // (up to 30 s of pauses) outlived that deadline while Anki's
+                // main thread was busy with the write itself.
+                Err(e)
+                    if e.is_timeout()
+                        && action.read_only()
+                        && !matches!(action, Action::NativeOperationStatus)
+                        && attempt < 3 =>
+                {
                     attempt += 1;
                     std::thread::sleep(std::time::Duration::from_secs(5 * attempt as u64));
                 }

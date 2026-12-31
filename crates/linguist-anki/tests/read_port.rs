@@ -800,3 +800,30 @@ fn a_read_whose_connection_drops_is_sent_again() {
     assert_eq!(requests[0]["action"], "getActiveProfile");
     assert_eq!(requests[1]["action"], "deckNamesAndIds");
 }
+
+#[test]
+fn an_operation_status_poll_gives_up_after_one_timeout() {
+    // Anki's main thread is busy with the write: the connection is accepted
+    // and never answered. The poll's caller owns the deadline.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().flatten() {
+            held.push(stream);
+        }
+    });
+    let mut settings = settings(&endpoint);
+    settings
+        .values
+        .insert("anki.request_timeout_seconds".into(), json!(1));
+    let client = Client::from_settings(&settings, &BTreeMap::new()).unwrap();
+    let started = std::time::Instant::now();
+    let result = client.native_observe(uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    assert_eq!(result.err().as_deref(), Some("ANKI_READ_TIMEOUT"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "{:?}",
+        started.elapsed()
+    );
+}

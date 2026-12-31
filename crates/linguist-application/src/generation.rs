@@ -1513,8 +1513,27 @@ fn verb_gloss(gloss: &str) -> bool {
     let next = rest.split_whitespace().next().unwrap_or_default();
     !matches!(
         next,
-        "some" | "a" | "an" | "the" | "what" | "this" | "that" | "such" | "any" | "no" | "each"
-            | "every" | "all" | "my" | "your" | "his" | "her" | "its" | "our" | "their" | "one's"
+        "some"
+            | "a"
+            | "an"
+            | "the"
+            | "what"
+            | "this"
+            | "that"
+            | "such"
+            | "any"
+            | "no"
+            | "each"
+            | "every"
+            | "all"
+            | "my"
+            | "your"
+            | "his"
+            | "her"
+            | "its"
+            | "our"
+            | "their"
+            | "one's"
             | "someone's"
     )
 }

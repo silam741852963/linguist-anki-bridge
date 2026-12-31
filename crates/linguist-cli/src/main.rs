@@ -371,6 +371,8 @@ impl JobModeArg {
         }
     }
 }
+// A clap argument enum, parsed once per run.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum JobCommand {
     /// Record a retry envelope for eligible failed items; never retries unknown outcomes.

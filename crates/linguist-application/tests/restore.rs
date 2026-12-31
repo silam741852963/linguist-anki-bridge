@@ -263,7 +263,10 @@ fn later_personal_edits_conflict_until_explicitly_merged() {
     assert_eq!(note.fields["Expression"], "食べる");
     let mut tags = note.tags.clone();
     tags.sort();
-    assert_eq!(tags, vec!["lab::connotation::neutral", "later", "mine", "old"]);
+    assert_eq!(
+        tags,
+        vec!["lab::connotation::neutral", "later", "mine", "old"]
+    );
     assert_eq!(note.cards[0].deck_id, 777);
 }
 

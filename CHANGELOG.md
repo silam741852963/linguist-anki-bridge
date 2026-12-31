@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-31
+
+What the WP-24 collection revamp campaign taught, from its first batch to its last (18,957 notes revamped). Companion add-on 0.7.1; local store schema 16.
+
 Faster campaigns.
+
+- Apply: a status poll of a running write is no longer retried after a read timeout; the retries (up to 30 s of pauses) outlived the write's own deadline while Anki's main thread was busy with the write, so a stalled write was reported verified late instead of `needs_recovery` (0.4.0 release check, desktop scenario `native_faults_recover_through_reconcile`).
+- Campaign: a review that reads the native history while Anki is down (crashed, restarting) waits, as one without the companion's session already did; three such reviews paused the campaign (0.4.0 release check, `campaign_restart_recovery`).
+- Campaign: with drafting turned off (`llm.enabled=false`) a note without examples is not deferred as if its drafts had come back bare; nothing was drafted (0.4.0 release check, `campaign_restart_recovery`).
+- The normalized configuration schema (`contracts/v2/config-file-normalized.schema.json`) lists the settings added since 0.3.0, and `scripts/verify-template-cards.py` checks the `Linguist Drill v1` card.
 
 - Review: a Japanese name that Jisho lists with no reading (浅草, 木曽川, 幕張インターナショナルスクール) offers its sense, and the note's own kana reading (or a pronunciation written all in kana) stands; such notes had no sense to choose and were left on the old note type (WP-24 4026, 4027, 4030).
 - Dictionary: when Cambridge's search answers 403 to a query (it refuses "B.C." but not "a.m."), the entry page for the same query is read instead; "B.C." failed every prepare with `PROVIDER_READ_Http(403)` (WP-24 4004, 4021, 4024).

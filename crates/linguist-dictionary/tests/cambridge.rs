@@ -335,7 +335,12 @@ fn a_definition_the_page_repeats_is_one_sense() {
         .find(r#"<div class="def-block ddef_block " data-wl-senseid="CACD_00018136_01">"#)
         .unwrap();
     let (mut depth, mut end, mut at) = (0i32, start, start);
-    while let Some(next) = html[at..].find("<div").into_iter().chain(html[at..].find("</div>")).min() {
+    while let Some(next) = html[at..]
+        .find("<div")
+        .into_iter()
+        .chain(html[at..].find("</div>"))
+        .min()
+    {
         let tag = &html[at + next..];
         depth += if tag.starts_with("</div>") { -1 } else { 1 };
         at += next + if tag.starts_with("</div>") { 6 } else { 4 };
@@ -349,9 +354,17 @@ fn a_definition_the_page_repeats_is_one_sense() {
     let once = page("tenacious", html);
     let twice = page("tenacious", &doubled);
     let keys = |p: &linguist_dictionary::DictionaryPage| {
-        p.entries.iter().flat_map(|e| &e.senses).map(|s| s.key.clone()).collect::<Vec<_>>()
+        p.entries
+            .iter()
+            .flat_map(|e| &e.senses)
+            .map(|s| s.key.clone())
+            .collect::<Vec<_>>()
     };
-    assert_eq!(keys(&twice), keys(&once), "the repeated definition is one sense");
+    assert_eq!(
+        keys(&twice),
+        keys(&once),
+        "the repeated definition is one sense"
+    );
 }
 
 #[test]

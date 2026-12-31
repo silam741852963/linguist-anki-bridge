@@ -92,7 +92,7 @@ Aliases `inject`/`modernize` may map to add/revamp with deprecation messages; th
 | OP-64 | [`campaign status [CAMPAIGN]`](campaign.md#op-64-campaign-status-campaign) |
 | OP-65 | [`campaign batch CAMPAIGN BATCH`](campaign.md#op-65-campaign-batch-campaign-batch) |
 | OP-66 | [`campaign events CAMPAIGN`](campaign.md#op-66-campaign-events-campaign) |
-| OP-67 | [`campaign run [CAMPAIGN] [--max-seconds N]`](campaign.md#op-67-campaign-run-campaign---max-seconds-n) |
+| OP-67 | [`campaign run [CAMPAIGN] [--max-seconds N] [--lanes all\|draft\|write]`](campaign.md#op-67-campaign-run-campaign---max-seconds-n---lanes-alldraftwrite) |
 | OP-68 | [`campaign approve CAMPAIGN BATCH --actor NAME`](campaign.md#op-68-campaign-approve-campaign-batch---actor-name) |
 | OP-69 | [`campaign item CAMPAIGN BATCH NOTE --settled&#124;--defer REASON&#124;--undefer`](campaign.md#op-69-campaign-item-campaign-batch-note---settled--defer-reason--undefer) |
 | OP-70 | [`campaign skip CAMPAIGN BATCH --reason R`](campaign.md#op-70-campaign-skip-campaign-batch---reason-r) |

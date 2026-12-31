@@ -955,7 +955,10 @@ fn drill_model_production_task_maps_to_its_one_template() {
     // the drill model's one template is named "Drill", not "Production".
     let model = linguist_core::model::drill();
     assert_eq!(
-        linguist_application::apply::task_ordinal(&model, linguist_core::document::Task::Production),
+        linguist_application::apply::task_ordinal(
+            &model,
+            linguist_core::document::Task::Production
+        ),
         Some(0)
     );
 }

@@ -310,7 +310,7 @@
       "path": "implementation/wp-24.md",
       "heading": "## WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
       "title": "WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
-      "words": 5274,
+      "words": 5521,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -322,7 +322,7 @@
       "path": "implementation/wp-25.md",
       "heading": "## WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
       "title": "WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
-      "words": 2149,
+      "words": 2773,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -344,7 +344,7 @@
       "path": "implementation/wp-27.md",
       "heading": "## WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
       "title": "WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
-      "words": 4653,
+      "words": 4739,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -429,9 +429,9 @@
     },
     "OP-67": {
       "path": "operations/campaign.md",
-      "heading": "## OP-67 \u2014 `campaign run [CAMPAIGN] [--max-seconds N]`",
-      "title": "OP-67 \u2014 `campaign run [CAMPAIGN] [--max-seconds N]`",
-      "words": 362,
+      "heading": "## OP-67 \u2014 `campaign run [CAMPAIGN] [--max-seconds N] [--lanes all|draft|write]`",
+      "title": "OP-67 \u2014 `campaign run [CAMPAIGN] [--max-seconds N] [--lanes all|draft|write]`",
+      "words": 449,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -481,7 +481,7 @@
       "path": "operations/campaign.md",
       "heading": "## OP-72 \u2014 `campaign resume CAMPAIGN [--by-user]`",
       "title": "OP-72 \u2014 `campaign resume CAMPAIGN [--by-user]`",
-      "words": 33,
+      "words": 39,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -611,7 +611,7 @@
       "path": "operations/campaign.md",
       "heading": "## OP-85 \u2014 `campaign requeue CAMPAIGN [--reason PREFIX]...`",
       "title": "OP-85 \u2014 `campaign requeue CAMPAIGN [--reason PREFIX]...`",
-      "words": 129,
+      "words": 287,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -621,7 +621,7 @@
       "path": "operations/campaign.md",
       "heading": "## OP-86 \u2014 `campaign wrap-up CAMPAIGN [--wait-seconds N]`",
       "title": "OP-86 \u2014 `campaign wrap-up CAMPAIGN [--wait-seconds N]`",
-      "words": 195,
+      "words": 323,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -1018,7 +1018,7 @@
       "path": "operations/jobs.md",
       "heading": "## OP-35 \u2014 `jobs create`",
       "title": "OP-35 \u2014 `jobs create`",
-      "words": 418,
+      "words": 521,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -1376,7 +1376,7 @@
       "path": "operations/preparation.md",
       "heading": "## OP-24 \u2014 `grammar revamp`",
       "title": "OP-24 \u2014 `grammar revamp`",
-      "words": 2101,
+      "words": 2165,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md",
@@ -1499,7 +1499,7 @@
       "path": "recovery/jobs.md",
       "heading": "## ALG-CAMPAIGN \u2014 collection revamp campaign",
       "title": "ALG-CAMPAIGN \u2014 collection revamp campaign",
-      "words": 402,
+      "words": 403,
       "requires": [
         "contracts/invariants.md",
         "recovery/README.md",

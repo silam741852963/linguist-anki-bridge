@@ -55,12 +55,13 @@ def main():
         "Linguist Vocabulary v3",
         "Linguist English Vocabulary v1",
         "Linguist Grammar v4",
+        "Linguist Drill v1",
     ]
     with tempfile.TemporaryDirectory(prefix="lab-template-cards-") as directory:
         col = Collection(str(Path(directory) / "disposable.anki2"))
         try:
             deck_id = col.decks.id("Disposable template test")
-            vocab, english, grammar = [install(col, manifest) for manifest in manifests]
+            vocab, english, grammar, drill = [install(col, manifest) for manifest in manifests]
             # v3: fronts show fields; the answer never appears on a task front.
             vbase = {"Expression": "食べる", "Meaning": "to eat"}
             check(col, vocab, deck_id, vbase, [0])
@@ -105,6 +106,15 @@ def main():
             assert "even if" in answer and "Concession." in answer and "〜のに" in answer
             assert answer.count("[anki:play:a:") == 2, answer
             assert len(grammar["tmpls"]) == 1
+            # Drill v1 (WP-28): one "Drill" card; the prompt is on the front,
+            # the answer only on the back.
+            assert [t["name"] for t in drill["tmpls"]] == ["Drill"]
+            drill_cards = check(col, drill, deck_id, {
+                "Prompt": "先生が来る。", "Instruction": "Make it respectful.",
+                "Answer": "先生がいらっしゃる。", "Kind": "keigo", "Language": "ja",
+            }, [0])
+            assert "先生が来る。" in drill_cards[0].question()
+            assert "先生がいらっしゃる。" not in drill_cards[0].question()
         finally:
             col.close()
     print("PASS: disposable Anki model/template card ordinals and optional front gates")

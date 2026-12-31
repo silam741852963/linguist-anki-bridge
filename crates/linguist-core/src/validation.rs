@@ -903,7 +903,9 @@ pub fn vocabulary_units(text: &str) -> Vec<String> {
         match c {
             '(' | '（' => depth += 1,
             ')' | '）' => depth = depth.saturating_sub(1),
-            '\n' | '／' | '/' | '\\' | '＼' | '¥' | '￥' | ';' | '；' | '|' | '｜' if depth == 0 => {
+            '\n' | '／' | '/' | '\\' | '＼' | '¥' | '￥' | ';' | '；' | '|' | '｜'
+                if depth == 0 =>
+            {
                 units.push(String::new());
                 continue;
             }

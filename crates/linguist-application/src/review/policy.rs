@@ -236,7 +236,9 @@ fn stands_alone(phrase: &str, word: &str) -> bool {
     // is the word, not a compound (WP-24 3999: every example of 兆 was
     // dropped).
     if matches!(word, "万" | "億" | "兆" | "京") {
-        let digit = |c: char| c.is_ascii_digit() || "〇一二三四五六七八九十百千０１２３４５６７８９".contains(c);
+        let digit = |c: char| {
+            c.is_ascii_digit() || "〇一二三四五六七八九十百千０１２３４５６７８９".contains(c)
+        };
         let chars: Vec<char> = phrase.chars().collect();
         let unit = word.chars().next().unwrap();
         return chars
@@ -501,7 +503,10 @@ fn headword_sense<'a>(
                 .forms
                 .iter()
                 .any(|form| {
-                    form.chars().any(kanji) && bracketed.iter().any(|inside| inside.contains(form.as_str()))
+                    form.chars().any(kanji)
+                        && bracketed
+                            .iter()
+                            .any(|inside| inside.contains(form.as_str()))
                 })
                 .then_some((t, at))
         })
@@ -620,7 +625,9 @@ fn spelled_in_letters(vocab: &linguist_core::Vocabulary, key: Option<&str>) -> b
 
 /// The sense's entry has this exact written form.
 fn spelled_as(vocab: &linguist_core::Vocabulary, key: Option<&str>, expression: &str) -> bool {
-    entry_forms(vocab, key).iter().any(|form| form == expression)
+    entry_forms(vocab, key)
+        .iter()
+        .any(|form| form == expression)
 }
 
 /// Jisho's note on a sense marks it as this spelling's ("esp. 遭う when in
@@ -911,9 +918,8 @@ fn repeats_the_word(document: &LearningDocument, field: &str, claim: &str) -> bo
         // A single kana (た from たま) matches anything: it does not count,
         // unless it is the word itself (the particles が and と: WP-24 4000,
         // 4003, every example was dropped).
-        let telling = |f: &String| {
-            f.chars().count() > 1 || f.chars().any(is_kanji) || *f == expression
-        };
+        let telling =
+            |f: &String| f.chars().count() > 1 || f.chars().any(is_kanji) || *f == expression;
         // A pattern written with 〜 (せっかく～～のに, 別に～～ない) is used
         // when its parts come in order; the whole never stands in a sentence
         // (WP-24 3659, 3677: every example was dropped).
@@ -1267,7 +1273,9 @@ fn decide(
                 // letters and reads the same (WP-24, 2725: ランプ took ＬＡＭＰ,
                 // "solution stack of free, open source software", over the
                 // entry written ランプ, "lamp; light").
-                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio
+                    && !word.is_empty()
+                    && word.chars().all(kana)
                     && spelled_in_letters(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching
                         .iter()
@@ -1298,7 +1306,9 @@ fn decide(
                 // written in kanji: かさ took 毬 "cone (e.g. pine)" over 傘
                 // "umbrella" (WP-24 2867).
                 let first_common = common(vocab, key(matching[0]).as_deref());
-                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio
+                    && !word.is_empty()
+                    && word.chars().all(kana)
                     && !kana_written(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching.iter().position(|t| {
                         kana_written(vocab, key(t).as_deref())
@@ -1313,7 +1323,9 @@ fn decide(
                 // ふる is 振る "to wave", transitive, not 降る "to fall"
                 // that Jisho lists first (WP-24 2801); (Nが) asks the
                 // intransitive one.
-                let wanted = if vocab.expression.contains("を)") || vocab.expression.contains("を）") {
+                let wanted = if vocab.expression.contains("を)")
+                    || vocab.expression.contains("を）")
+                {
                     Some(("Transitive verb", "Intransitive verb"))
                 } else if vocab.expression.contains("が)") || vocab.expression.contains("が）") {
                     Some(("Intransitive verb", "Transitive verb"))
@@ -1333,7 +1345,9 @@ fn decide(
                 // Among kana-written words, a rare one Jisho lists first gives
                 // way to the common word (WP-24, 2748: アマ took 阿媽 "amah",
                 // the learner's screenshot said "amateur", Jisho's common アマ).
-                if !named_by_audio && !word.is_empty() && word.chars().all(kana)
+                if !named_by_audio
+                    && !word.is_empty()
+                    && word.chars().all(kana)
                     && !common(vocab, key(matching[0]).as_deref())
                     && let Some(at) = matching.iter().position(|t| {
                         common(vocab, key(t).as_deref())
@@ -1377,7 +1391,8 @@ fn decide(
                 // Among those, a kana-written word comes before a kanji word
                 // read the same: かんかん is カンカン "furious", not 漢奸
                 // "Chinese traitor" next after the can-can (WP-24 3672).
-                if !word.is_empty() && word.chars().all(kana)
+                if !word.is_empty()
+                    && word.chars().all(kana)
                     && !script(matching[0])
                     && let Some(at) = matching
                         .iter()
@@ -1749,8 +1764,16 @@ mod compound_tests {
             v.dictionary.clear();
         }
         let claim = |s: &str| serde_json::json!({"sentence": s, "translation": "x"}).to_string();
-        assert!(!repeats_the_word(&document, "examples", &claim("雨が降っています。")));
-        assert!(repeats_the_word(&document, "examples", &claim("雨は降っています。")));
+        assert!(!repeats_the_word(
+            &document,
+            "examples",
+            &claim("雨が降っています。")
+        ));
+        assert!(repeats_the_word(
+            &document,
+            "examples",
+            &claim("雨は降っています。")
+        ));
     }
 
     #[test]

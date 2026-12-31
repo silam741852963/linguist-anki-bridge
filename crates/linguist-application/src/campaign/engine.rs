@@ -814,10 +814,18 @@ impl Context<'_> {
                 // and reopened the collection, as for a checkpoint export)
                 // comes back by itself: wait, it is no step failure (WP-24:
                 // three such reviews paused the campaign).
+                // Anki itself down (crashed, restarting) is the same wait
+                // (0.4.0 release check: a review read the native history
+                // while Anki was down, three times, and paused the campaign).
+                let conflict = out.json["outcome"]["conflict"].to_string();
                 if out.code == 5
-                    && out.json["outcome"]["conflict"]
-                        .to_string()
-                        .contains("CAPABILITY_UNAVAILABLE")
+                    && [
+                        "CAPABILITY_UNAVAILABLE",
+                        "ANKI_DEPENDENCY_UNAVAILABLE",
+                        "ANKI_READ_TIMEOUT",
+                    ]
+                    .iter()
+                    .any(|code| conflict.contains(code))
                 {
                     return Ok(Step::Waiting(format!(
                         "REVIEW_BATCH_CONFLICT: {}",
@@ -988,7 +996,9 @@ impl Context<'_> {
                 .as_str()
                 .and_then(|l| l.split('-').next())
                 .unwrap_or_default();
-            let word = d["content"]["body"]["expression"].as_str().unwrap_or_default();
+            let word = d["content"]["body"]["expression"]
+                .as_str()
+                .unwrap_or_default();
             if d["content"]["kind"] == "vocabulary"
                 && crate::campaign::select::split_candidate(language, word)
                 && let Some(note) = self.note_of(&data, d["id"].as_str().unwrap_or_default())
@@ -1006,8 +1016,16 @@ impl Context<'_> {
         // (2953 兆, requeued from 2578 and drafted the same) never runs out of
         // drafts, so it is caught here too, and left out of the requeue the
         // session start runs (`--except "hand look"`).
-        let bare: std::collections::BTreeSet<String> = {
-            self.plan_show(&data, false)?["documents"]
+        // With drafting turned off (`llm.enabled=false`) nothing is drafted,
+        // so an empty example list says nothing about a draft.
+        let shown = self.plan_show(&data, false)?;
+        let drafting = shown["settings"]["values"]["llm.enabled"]
+            .as_bool()
+            .unwrap_or(true);
+        let bare: std::collections::BTreeSet<String> = if !drafting {
+            Default::default()
+        } else {
+            shown["documents"]
                 .as_array()
                 .into_iter()
                 .flatten()

@@ -2132,7 +2132,13 @@ fn split_units_start_with_no_drafts_spent() {
         plan.documents[0].sources.push(d);
     }
     // The drafted plan is the stored head the split builds on.
-    plan.parent_digest = Some(store.revision(prepared.plan_id, 1).unwrap().approval_digest().unwrap());
+    plan.parent_digest = Some(
+        store
+            .revision(prepared.plan_id, 1)
+            .unwrap()
+            .approval_digest()
+            .unwrap(),
+    );
     plan.revision = 2;
     store.publish_revision(&plan).unwrap();
     let mut request = vocab_split::template(&plan, plan.documents[0].id).unwrap();

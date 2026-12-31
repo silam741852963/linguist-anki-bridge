@@ -1,6 +1,6 @@
-# Command examples for linguist-anki-bridge 0.3.0
+# Command examples for linguist-anki-bridge 0.4.0
 
-These examples match release 0.3.0 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.3.0 does.
+These examples match release 0.4.0 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.3.0 does.
 
 ## Setup and diagnostics
 
@@ -142,6 +142,24 @@ linguist-anki-bridge plans resolve-batch PLAN --policy builtin
 linguist-anki-bridge plans generate PLAN --all-items --pending --base-revision 3 --digest DIGEST --use-current-settings
 linguist-anki-bridge jobs publish JOB --skip-failed
 linguist-anki-bridge notes restore-merged NOTE --apply
+linguist-anki-bridge campaign requeue CAMPAIGN --reason "AGENT: APPLY_FAILED:" --except "hand look"
+linguist-anki-bridge campaign requeue CAMPAIGN --note NOTE --why "sense fix"
+linguist-anki-bridge campaign reopen CAMPAIGN 3 --reason "redraft" --fresh
+linguist-anki-bridge campaign tune CAMPAIGN --prepare-ahead 32 --prepare-parallel 8
+linguist-anki-bridge campaign wrap-up CAMPAIGN
+linguist-anki-bridge plans split-vocab PLAN --template ITEM
+linguist-anki-bridge plans split-vocab PLAN --request split.json
+linguist-anki-bridge plans convert-drill PLAN --template ITEM
+linguist-anki-bridge notes delete-merged NOTE --survivor SURVIVOR --plan PLAN
+```
+
+## Word harvest (WP-25)
+
+```sh
+linguist-anki-bridge harvest scan --purpose japanese_vocab
+linguist-anki-bridge harvest list --purpose japanese_vocab --min-notes 2 --limit 50
+linguist-anki-bridge harvest show --purpose japanese_vocab WORD
+linguist-anki-bridge harvest ignore --purpose japanese_vocab WORD
 ```
 
 `campaign run` advances every batch without judgment and exits; `scripts/campaign-tick.sh` runs it from a systemd user timer and starts the `campaign-tick` agent skill only when a batch needs it. Only the user resumes a paused campaign. After `campaign close`, sync to AnkiWeb and choose **Upload**.

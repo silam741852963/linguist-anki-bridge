@@ -1253,12 +1253,21 @@ fn a_bracketed_frame_is_a_collocation_not_the_word() {
     );
     // A semicolon separates words too: 治る; 直る (WP-24 3408); a trailing
     // one (そぼ;) leaves one unit.
-    assert_eq!(validation::vocabulary_units("治る;  直る"), ["治る", "直る"]);
+    assert_eq!(
+        validation::vocabulary_units("治る;  直る"),
+        ["治る", "直る"]
+    );
     assert_eq!(validation::vocabulary_units("治る；直る"), ["治る", "直る"]);
     assert_eq!(validation::vocabulary_units("そぼ;"), ["そぼ"]);
     // A vertical bar too: 戦 いくさ｜せん (WP-24 3668).
-    assert_eq!(validation::vocabulary_units("いくさ｜せん"), ["いくさ", "せん"]);
-    assert_eq!(validation::vocabulary_units("いくさ|せん"), ["いくさ", "せん"]);
+    assert_eq!(
+        validation::vocabulary_units("いくさ｜せん"),
+        ["いくさ", "せん"]
+    );
+    assert_eq!(
+        validation::vocabulary_units("いくさ|せん"),
+        ["いくさ", "せん"]
+    );
 }
 
 fn grammar(pattern: &str) -> Grammar {
@@ -1669,8 +1678,9 @@ fn a_japanese_name_without_a_dictionary_reading_offers_its_sense() {
         .find(|i| i.code == "DICTIONARY_SENSE_REVIEW")
         .unwrap();
     assert!(
-        linguist_core::review::decision_templates(&doc, &issue)
-            .contains(&linguist_core::records::ReviewChoice::Sense("lab-jcs-v1:jisho-sense:asakusa".into()))
+        linguist_core::review::decision_templates(&doc, &issue).contains(
+            &linguist_core::records::ReviewChoice::Sense("lab-jcs-v1:jisho-sense:asakusa".into())
+        )
     );
     // An old note keeps its kana in the pronunciation.
     if let LearningContent::Vocabulary(v) = &mut doc.content {
@@ -1685,15 +1695,23 @@ fn a_japanese_name_without_a_dictionary_reading_offers_its_sense() {
         v.sense_key = "lab-jcs-v1:jisho-sense:asakusa".into();
         v.meaning = "Asakusa".into();
     }
-    decided.reviews.push(linguist_core::records::ReviewDecision {
-        id: uuid::Uuid::new_v4(),
-        issue_id: issue.id.clone(),
-        input_digest: decided.semantic_digest().unwrap(),
-        actor: "test".into(),
-        created_at: "2026-12-31T00:00:00Z".into(),
-        choice: linguist_core::records::ReviewChoice::Sense("lab-jcs-v1:jisho-sense:asakusa".into()),
-    });
-    assert!(!validation::validate(&decided).iter().any(|i| i.id == issue.id));
+    decided
+        .reviews
+        .push(linguist_core::records::ReviewDecision {
+            id: uuid::Uuid::new_v4(),
+            issue_id: issue.id.clone(),
+            input_digest: decided.semantic_digest().unwrap(),
+            actor: "test".into(),
+            created_at: "2026-12-31T00:00:00Z".into(),
+            choice: linguist_core::records::ReviewChoice::Sense(
+                "lab-jcs-v1:jisho-sense:asakusa".into(),
+            ),
+        });
+    assert!(
+        !validation::validate(&decided)
+            .iter()
+            .any(|i| i.id == issue.id)
+    );
     // Without the note's own reading there is nothing to stand on.
     if let LearningContent::Vocabulary(v) = &mut doc.content {
         v.pronunciation = "/ɑːsəˈkuːsə/".into();
