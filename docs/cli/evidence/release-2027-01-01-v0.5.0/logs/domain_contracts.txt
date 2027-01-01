@@ -1,0 +1,93 @@
+$ cargo test --locked -p linguist-core
+exit 0
+
+
+running 21 tests
+test inspection::tests::pointers_escape_and_absent_is_distinct_from_null ... ok
+test profile::tests::word_origin_follows_the_reading_of_each_kanji ... ok
+test profile::tests::no_label_anywhere_is_unknown_and_katakana_is_gairaigo ... ok
+test profile::tests::grammar_class_comes_from_the_slot_it_attaches_to ... ok
+test profile::tests::formation_slots_are_runs_with_their_class ... ok
+test profile::tests::non_part_of_speech_labels_never_name_a_class ... ok
+test profile::tests::common_transitivity_pairs_are_accepted_as_partners ... ok
+test profile::tests::a_jisho_sense_without_labels_takes_the_sense_before_it ... ok
+test profile::tests::unknown_labels_skip_guide_words_and_known_rows ... ok
+test profile::tests::cambridge_entry_part_of_speech_and_other_entries_of_the_word ... ok
+test profile::tests::grammar_slots_give_attach_tags ... ok
+test render::dictionary::tests::meaning_lists_senses_marks_selection_and_hides_provenance ... ok
+test profile::tests::a_transitivity_partner_needs_the_stem_and_a_known_pair ... ok
+test profile::tests::jisho_sense_gives_class_subclasses_other_uses_and_facts ... ok
+test profile::tests::label_table_rows_are_unique_and_well_formed ... ok
+test profile::tests::judged_register_and_connotation_are_closed_lists_with_tags ... ok
+test profile::tests::judged_profiles_are_checked_against_the_taxonomy ... ok
+test profile::tests::a_field_hint_left_by_the_profile_is_reported ... ok
+test model::manifest_tests::projection_digest_matches_the_companion_vector_and_ignores_version ... ok
+test profile::tests::taxonomy_has_the_documented_size_and_every_hint_is_a_leaf ... ok
+test profile::tests::grammar_without_a_slot_reads_the_formation_then_is_unknown ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 38 tests
+test a_bracketed_frame_is_a_collocation_not_the_word ... ok
+test escaped_text_matches_the_html_text_serializer ... ok
+test canonical_objects_sort_but_arrays_keep_order ... ok
+test canonical_bytes_and_domain_hash_match_ecmascript_vectors ... ok
+test a_words_readings_keep_the_dictionarys_order ... ok
+test grammar_forms_drop_slots_and_expand_optional_parts ... ok
+test model_comparison_reports_exact_content_without_claiming_task_ordinals ... ok
+test model_comparison_retains_duplicate_fields_and_exposes_template_differences ... ok
+test effective_html_empty_field_blocks_rendering ... ok
+test field_intents_preserve_set_and_clear_distinctly ... ok
+test english_vocabulary_renders_exactly_the_english_model_fields ... ok
+test gate_and_capability_records_cannot_promote_declarations_to_tested ... ok
+test example_translation_is_required_only_across_languages ... ok
+test html_and_media_cannot_bypass_typed_controls ... ok
+test resume_binding_accepts_only_plan_or_restore_decision_approval_digests ... ok
+test native_receipt_requires_readback_for_verified_effects ... ok
+test a_framed_expression_shows_and_spells_its_head_word ... ok
+test a_japanese_name_without_a_dictionary_reading_offers_its_sense ... ok
+test a_drill_renders_furigana_highlights_answers_and_build_data ... ok
+test strict_json_rejects_duplicate_unsafe_and_trailing_input ... ok
+test declared_task_maps_bind_source_model_and_fixed_target_ordinals ... ok
+test resume_binding_decision_binds_one_operation_and_changed_epoch ... ok
+test task_cues_reject_answer_leakage_and_invalid_task_kinds ... ok
+test review_is_bound_to_content_and_cannot_waive_errors ... ok
+test anki_ids_are_canonical_and_fit_the_wire_safe_integer_range ... ok
+test legacy_archive_is_lossless_without_promoting_readiness ... ok
+test fixtures_render_fixed_models_and_roundtrip ... ok
+test rich_dictionary_roundtrip_keeps_all_senses_and_renders_inert_reference ... ok
+test a_drill_with_broken_build_data_or_facts_is_not_ready ... ok
+test new_approval_binding_excludes_execution_settings_but_legacy_binding_is_stable ... ok
+test approval_binds_content_but_excludes_review_timestamp_and_epoch ... ok
+test only_an_exact_dictionary_entry_asks_for_a_sense ... ok
+test v3_related_dictionary_words_render_on_the_back_only ... ok
+test evidence_targets_and_source_spans_reject_stale_or_split_references ... ok
+test v3_vocabulary_renders_fixed_sections_kanji_strokes_and_tags ... ok
+test generated_contract_versions_match_the_supported_wire_versions ... ok
+test grammar_v4_renders_every_example_with_its_own_audio ... ok
+test source_media_requires_a_matching_source_archive_asset ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 2 tests
+test common_pairs_stay_apart_for_colour_vision_deficiencies ... ok
+test every_class_is_readable_in_both_modes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+--- stderr ---
+   Compiling linguist-text v0.5.0 (<repo>/crates/linguist-text)
+   Compiling linguist-core v0.5.0 (<repo>/crates/linguist-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.07s
+     Running unittests src/lib.rs (target/debug/build/linguist-core/95fd1b949a991b26/out/linguist_core-95fd1b949a991b26)
+     Running tests/domain.rs (target/debug/build/linguist-core/bd061eb1b08480f0/out/domain-bd061eb1b08480f0)
+     Running tests/palette.rs (target/debug/build/linguist-core/99a811af3eafd2d7/out/palette-99a811af3eafd2d7)
+   Doc-tests linguist_core

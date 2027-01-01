@@ -1,0 +1,23 @@
+grammar_split_crash
+scenario grammar-split-crash
+models install japanese_grammar --apply -> 0
+grammar revamp --note-id 1798800218724 -> 4
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 --issues-only -> 0
+plans split-grammar cf19fb08-0021-4cdd-bff5-72177fe22dd6 --request /tmp/lab-desk-15bcf72e/split.json -> 4
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 --issues-only -> 0
+plans resolve-history cf19fb08-0021-4cdd-bff5-72177fe22dd6 --item 971f294e-88cd-400d-b0d6-fcefe77fd60d --map 0=recognition --actor desktop-scenario -> 4
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 --issues-only -> 0
+plans resolve cf19fb08-0021-4cdd-bff5-72177fe22dd6 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-15bcf72e/decision-20266775-444c-4aa0-a46f-3a46c3f537e8.json -> 4
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 --issues-only -> 0
+plans resolve cf19fb08-0021-4cdd-bff5-72177fe22dd6 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-15bcf72e/decision-43e127ee-f08e-4f43-9735-2bef9b476286.json -> 0
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 --issues-only -> 0
+plans show cf19fb08-0021-4cdd-bff5-72177fe22dd6 -> 0
+plans bind cf19fb08-0021-4cdd-bff5-72177fe22dd6 --digest lab-jcs-v1:plan:4a87b3788566b109c0760cb2543f827e26b2e5b5603a6f1e5ac623133be254ec -> 0
+plans validate cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 -> 0
+plans approve cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 --digest lab-jcs-v1:plan:3e706f7ee5b8e8a69cb439cf7bb02d259653ea243c22e7a26156ed832ac1138c --actor desktop-scenario -> 0
+apply cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 --split-group 67e7bd7b-cf86-4724-aca7-624c466a2db9 --accept-schema-change --apply -> 4
+apply cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 --split-group 67e7bd7b-cf86-4724-aca7-624c466a2db9 --accept-schema-change --apply -> 4
+resume before reconcile -> 4:  {"checkpoint_id":"051eda46-1d1c-4af3-a581-3fec995b8960","collection_writes_enabled":true,"digest":"lab-jcs-v1:plan:3e706f7ee5b8e8a69cb439cf7bb02d259653ea243c22e7a26156ed832ac1138c","mode":"apply","plan_id":"cf19fb08-0021-4cdd-bff5-72177fe22dd6","revision":6,"schema_version":2,"split":{"execution_id":"26672e4e-5c06-4e1f-bb25-8c7d4b0d6b40","grammar_group":"67e7bd7b-cf86-4724-aca7-624c466a2db9","issues":["unit ff5cec23-8272-4c77-b21d-bfcd64da95aa: SESSION_CHANGED: rerun with --rebind --apply after reviewing current evidence"],"next_command":"linguist-anki-bridge apply cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 --split-group 67e7bd7b-cf86-4724-aca7-624c466a2db9 --apply","plan_id":"cf19fb08-0021-4cdd-bff5-72177fe22dd6","revision":6,"source_snapshot":"b46334fc-4073-4c84-bf9c-01aba4db9fa9","state":"partial","units":[{"attempts":["f514a909-d62e-4d17-8e5b-511f476ea8e9"],"document_id":"ff5cec23-8272-4c77-b21d-bfcd64da95aa","next_command":"linguist-anki-bridge recover reconcile f514a909-d62e-4d17-8e5b-511f476ea8e9 --apply","note_id":null,"operation_id":"f514a909-d62e-4d17-8e5b-511f476ea8e9","role":"child","state":"needs_recovery","status":"needs_recovery"},{"attempts":["5a806304-9107-4d96-b02f-a1a7aa16d75e"],"document_id":"971f294e-88cd-400d-b0d6-fcefe77fd60d","next_command":null,"note_id":null,"operation_id":"5a806304-9107-4d96-b02f-a1a7aa16d75e","role":"anchor","state":null,"status":"not_started"}]}}
+recover inspect --pending -> 0
+recover reconcile f514a909-d62e-4d17-8e5b-511f476ea8e9 --rebind --apply -> 0
+apply cf19fb08-0021-4cdd-bff5-72177fe22dd6 --revision 6 --split-group 67e7bd7b-cf86-4724-aca7-624c466a2db9 --accept-schema-change --apply -> 0

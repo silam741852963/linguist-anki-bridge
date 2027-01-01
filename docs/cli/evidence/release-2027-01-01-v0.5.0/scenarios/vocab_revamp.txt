@@ -1,0 +1,14 @@
+vocab_revamp
+scenario vocab_revamp
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798801038048 -> 4
+plans show 616bf184-decc-4858-8a62-912d98025981 --issues-only -> 0
+plans show 616bf184-decc-4858-8a62-912d98025981 -> 0
+plans edit 616bf184-decc-4858-8a62-912d98025981 --base-revision 1 --patch /tmp/lab-desk-2d80ceb6/review.patch.json --save-draft -> 4
+plans resolve-history 616bf184-decc-4858-8a62-912d98025981 --item 15f5ba42-3424-49bf-8c33-c008dfcc8fa2 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 616bf184-decc-4858-8a62-912d98025981 --digest lab-jcs-v1:plan:4546bb31e35f35f5688ec4be39387af87d96f9c4cf206ef1dcef2a64a4d2808e -> 0
+plans validate 616bf184-decc-4858-8a62-912d98025981 --revision 4 -> 0
+plans approve 616bf184-decc-4858-8a62-912d98025981 --revision 4 --digest lab-jcs-v1:plan:392e5bf23eaf3ef4676593ef191b9d9d265abc6398c82f5c280e810ba7c4455e --actor desktop-scenario -> 0
+apply 616bf184-decc-4858-8a62-912d98025981 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore fc793e5e-1f67-4f41-bf74-41dcd4677549 -> 0
+snapshots restore fc793e5e-1f67-4f41-bf74-41dcd4677549 --decision /tmp/lab-desk-2d80ceb6/decision-fc793e5e-1f67-4f41-bf74-41dcd4677549.json --apply -> 0

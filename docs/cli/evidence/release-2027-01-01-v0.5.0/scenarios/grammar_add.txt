@@ -1,0 +1,10 @@
+grammar_add
+scenario grammar-add
+models install japanese_grammar --apply -> 0
+grammar add --document /tmp/lab-desk-e6e1ceb2/grammar.json -> 0
+plans bind dca8bbb2-a827-4965-8323-3a804e7533ff --digest lab-jcs-v1:plan:0fbb250a1c572cd6cae4e3eb83412967577b95c4bcd9b31c7ba8f7aa2b27e2b8 -> 0
+plans validate dca8bbb2-a827-4965-8323-3a804e7533ff --revision 2 -> 0
+plans approve dca8bbb2-a827-4965-8323-3a804e7533ff --revision 2 --digest lab-jcs-v1:plan:f097220669ae74f30d3bb60563d899dfb94768fcddc040d967313afbe5849cdd --actor desktop-scenario -> 0
+apply dca8bbb2-a827-4965-8323-3a804e7533ff --revision 2 --apply -> 0
+snapshots restore a8cef0cb-bc0f-4868-ac56-839a8a3a197a -> 0
+snapshots restore a8cef0cb-bc0f-4868-ac56-839a8a3a197a --decision /tmp/lab-desk-e6e1ceb2/decision-a8cef0cb-bc0f-4868-ac56-839a8a3a197a.json --apply -> 2

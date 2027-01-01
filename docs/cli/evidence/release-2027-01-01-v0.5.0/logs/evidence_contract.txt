@@ -1,0 +1,13 @@
+$ cargo test --locked -p linguist-cli --test release_evidence
+exit 0
+
+
+running 1 test
+test operation_coverage_lists_existing_tests_for_all_97_operations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+--- stderr ---
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/release_evidence.rs (target/debug/build/linguist-cli/e99124da967e2053/out/release_evidence-e99124da967e2053)

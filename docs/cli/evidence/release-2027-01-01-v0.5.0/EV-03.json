@@ -1,0 +1,180 @@
+{
+ "schema_version": 1,
+ "gate_id": "EV-03",
+ "status": "pass",
+ "version_matrix": {
+  "linguist-anki-bridge": "0.5.0",
+  "git_commit": "76237a34b437bb8686a217afa0bbe94a8907343f",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22) (Arch Linux rust 1:1.101.0-1)",
+  "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16) (Arch Linux rust 1:1.101.0-1)",
+  "rust_msrv_declared": "1.98.1",
+  "python": "Python 3.15.3",
+  "anki_python": "Python 3.14.10",
+  "anki": "25.09.2 3d813c83",
+  "node": "v26.13.1",
+  "tesseract": "tesseract 5.5.6",
+  "tesseract_languages": "eng,jpn,osd,vie",
+  "ollama": "0.40.26",
+  "kernel": "Linux 7.4.0-1-omarchy",
+  "crate:ammonia": "4.2.0",
+  "crate:clap": "4.6.7",
+  "crate:image": "0.25.10",
+  "crate:libsqlite3-sys": "0.38.2",
+  "crate:reqwest": "0.13.5",
+  "crate:rusqlite": "0.40.2",
+  "crate:rustls": "0.23.46",
+  "crate:schemars": "1.2.2",
+  "crate:serde": "1.0.229",
+  "crate:serde_jcs": "0.2.0",
+  "crate:serde_json": "1.0.151",
+  "crate:symphonia": "0.6.1",
+  "crate:toml": "0.9.12+spec-1.1.0",
+  "crate:uuid": "1.26.1",
+  "crate:yaml-rust2": "0.13.0",
+  "crate:zip": "8.6.0",
+  "crate:zstd": "0.14.0"
+ },
+ "fixture_hashes": {
+  "addons/linguist_bridge/__init__.py": "14a343f45e1c0ecfe7377c2d8b474728474dc1ab75aef319fb2a7a1ab2fe8ceb",
+  "addons/linguist_bridge/addon_entrypoint.py": "9d4de790ada02e48ddb937ddc37abf89f8db694a0bb57e7f52852d0ff959e062",
+  "addons/linguist_bridge/compatibility.py": "076d9c782673967a806226f47e7ea2747801325165451d417731bb6b950b1bb5",
+  "addons/linguist_bridge/effects.py": "9bddc81e3f7b562e14c7f0744bcc13d13c269c34d667dffa5c0cebad4e0a68c6",
+  "addons/linguist_bridge/identity.py": "20d4b5346f10fd0bfd03287772ec128184f94d09a17ae67c9839e0726b7428f9",
+  "addons/linguist_bridge/inspection.py": "416c9347e6dab8515dd16cdf3018e68585c0ced19beb3e00d5fc448a3f10fd66",
+  "addons/linguist_bridge/lineage.py": "36a8e8d969ac30e1bd887a3801bf21015ab32d0d0d37214791635e5dc73c6f2e",
+  "addons/linguist_bridge/manifest.py": "523a1ef5c775e61987486b5543377318cfe97507b887cf23697e071dfe3c0026",
+  "addons/linguist_bridge/native.py": "7e224bdb2a5c44c9bed851990fefdb4be6c1754058a7d9260efc7fc88fa9e10c",
+  "addons/linguist_bridge/operations.py": "0a161522e9972583b314366ea99aa2c62c75cad4f8ccdddf7ff4cf30e23921bf",
+  "addons/linguist_bridge/payloads.py": "89c756c3611d1b908816e50dd933fcb82357151c61388fd4a3c38eac61da6257",
+  "addons/linguist_bridge/protocol.py": "e700aa1cc9e20f1a8d06092e310ea55ee185aab8b4112d3b4e10a97430a40670",
+  "addons/linguist_bridge/registration.py": "a7a0068e97402b5878f20664861a858af39024f2839712edd819f635f9d06e7a",
+  "addons/linguist_bridge/session.py": "d5dcc7e82e44d258394f7ac595fa9a36d0b3b4bd7aa6ada4a6d66eae0e1d2698",
+  "addons/linguist_bridge/startup.py": "09962957a4b4cfbdebd516c6cc68b39038b17e6d489604b5dbce73b53c907c7e",
+  "scripts/disposable-anki-desktop.py": "622dc4e88a32ed55c04b0633b4a85ced0e32c0b9d1d78b9adfd6f43221a4e132"
+ },
+ "commands": [
+  {
+   "redacted_argv": [
+    "python3",
+    "addons/build_addon.py",
+    "<repo>/dist/linguist-bridge.ankiaddon"
+   ],
+   "invocation_digest": "bda3ce5ff4b10405e4ea3e2e4b65310fdffb0e563d00dfb8e261cf8297127790",
+   "exit_code": 0,
+   "output_digest": "998215642ca5e8919a4f4e7e5e9917a3913d148749ad0749059311f2ef4eace0",
+   "log_digest": "33a6c916dd29ff83c453021330de5fe5282c9972163da40bfd802f0609677cfe"
+  },
+  {
+   "redacted_argv": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "addons/linguist_bridge/tests"
+   ],
+   "invocation_digest": "907d7a27ce58b01c4645f560cf71f8e701c5f036ee832c8617ebd6f5e0019d8a",
+   "exit_code": 0,
+   "output_digest": "7ef79866587c82f27f6f4c69c2e1a6b9014450bd38e7d656be027f0f5100e47c",
+   "log_digest": "994a435a76a63ddb692ad34ecda8e64f4b761fa6364a057656a0bac84de1f3cb"
+  },
+  {
+   "redacted_argv": [
+    "/usr/bin/python3.14",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "addons/linguist_bridge/tests"
+   ],
+   "invocation_digest": "bac84cd4093b4800ce09690fb996b634433fe572abfc075e72eec71f5cbabf6e",
+   "exit_code": 0,
+   "output_digest": "592b12e4f8da63a97d91c52f2c54c12c27a793f5c378fa6a52ea30776c1e5643",
+   "log_digest": "6bd78535d7051760bd85da0cc341cd0a3c59d37837d8d98a76412de049a282a9"
+  },
+  {
+   "redacted_argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "-p",
+    "linguist-application",
+    "--test",
+    "native_port",
+    "-p",
+    "linguist-cli",
+    "--test",
+    "native_commands"
+   ],
+   "invocation_digest": "8cdc4dad1c2f1316f2cedd4a64ca9cf8fe024a46427ebd6ac3a0add97935a520",
+   "exit_code": 0,
+   "output_digest": "60a958f7e0b3656668fffa0145db1e9055572df2890a35541500687e2bdc1611",
+   "log_digest": "482431105dcdc048c71063932454d1efd5cbc8cd7f5028e84a0a40beac5dc98d"
+  },
+  {
+   "redacted_argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "-p",
+    "linguist-cli",
+    "--test",
+    "desktop_scenarios",
+    "--",
+    "--ignored",
+    "--test-threads",
+    "1",
+    "--nocapture"
+   ],
+   "invocation_digest": "20e337ed703325bbbeaa96024788d83947d339a8c7c750ec1d6b4d1c5b2de29c",
+   "exit_code": 0,
+   "output_digest": "59251c80ebda93b4604f3cfed1783626b105e719a3938067795f1a1157700e1c",
+   "log_digest": "5c5b12601cbe924f9712f8921bcdceda5167a5a183b678e4f05f5ff58565318c"
+  }
+ ],
+ "assertions": [
+  {
+   "name": "companion ledger, payload and protocol tests",
+   "passed": true,
+   "observed": "Anki-free"
+  },
+  {
+   "name": "controls, owner fences and serialized mutations over a real Anki collection",
+   "passed": true,
+   "observed": "Anki 25.09.2 3d813c83"
+  },
+  {
+   "name": "transport is fail-closed: unverified build, no key, no session",
+   "passed": true,
+   "observed": "scripted endpoint"
+  },
+  {
+   "name": "companion installed through Anki's add-on installer registers all 7 actions and 9 variants in real AnkiConnect with API key",
+   "passed": true,
+   "observed": "dist/linguist-bridge.ankiaddon sha256 7fd309ddc6267aea5f1a0c72868590d750912b85c7711964fb9a8ae9989f0906"
+  }
+ ],
+ "artifact_refs": [
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/logs/addon_build.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/logs/native_transport.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/logs/python_companion.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/logs/python_companion_anki.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/logs/scenarios.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/batch_vocab_revamp.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/campaign_restart_recovery.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/grammar_add.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/grammar_split.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/grammar_split_crash.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/identity_preconditions.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/native_faults.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/restore_session_change_after_effect.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/restore_session_change_before_running.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/restore_undone_by_replacement_can_be_restored_again.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/retag_crash_rebind.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/vocab_add.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/vocab_revamp.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/vocab_revamp_home_deck.txt",
+  "docs/cli/evidence/release-2027-01-01-v0.5.0/scenarios/vocab_split.txt"
+ ],
+ "failure_code": null
+}

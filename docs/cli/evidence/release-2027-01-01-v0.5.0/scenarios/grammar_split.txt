@@ -1,0 +1,19 @@
+grammar_split
+scenario grammar-split
+models install japanese_grammar --apply -> 0
+grammar revamp --note-id 1798800180474 -> 4
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --issues-only -> 0
+plans split-grammar 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --request /tmp/lab-desk-6cfeaff9/split.json -> 4
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --issues-only -> 0
+plans resolve-history 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --item db0248ba-29f6-4933-8488-7557823556aa --map 0=recognition --actor desktop-scenario -> 4
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --issues-only -> 0
+plans resolve 1f524f8a-548a-4d4d-a2e4-a208e38e43ec GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-6cfeaff9/decision-e57ee876-3a84-46db-b9b5-ad4365244220.json -> 4
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --issues-only -> 0
+plans resolve 1f524f8a-548a-4d4d-a2e4-a208e38e43ec GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-6cfeaff9/decision-2c7237a2-3e3c-4d24-bd87-d62a7c04090c.json -> 0
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --issues-only -> 0
+plans show 1f524f8a-548a-4d4d-a2e4-a208e38e43ec -> 0
+plans bind 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --digest lab-jcs-v1:plan:2636444cac1b44ccd6f5596a9af8481cca5e1c02502df2e86d6d19e0fc1a1940 -> 0
+plans validate 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --revision 6 -> 0
+plans approve 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --revision 6 --digest lab-jcs-v1:plan:901b08acca118c3e05f038c910e6119c62d013d50895be392ebe7cd8ed448eb8 --actor desktop-scenario -> 0
+apply 1f524f8a-548a-4d4d-a2e4-a208e38e43ec --revision 6 --split-group 2a08703c-2209-4e3c-a00b-42ca842cca02 --accept-schema-change --apply -> 0
+jobs rollback 9b8a9845-d0ce-4813-bf08-c63d860fd804 --accept-schema-change --delete-unstudied-created --apply -> 0

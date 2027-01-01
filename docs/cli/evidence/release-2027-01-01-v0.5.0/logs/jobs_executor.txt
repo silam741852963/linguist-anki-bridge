@@ -1,0 +1,161 @@
+$ cargo test --locked -p linguist-application --test jobs_apply --test apply --test restore --test split --test checkpoint_writes
+exit 0
+
+
+running 32 tests
+test drill_model_production_task_maps_to_its_one_template ... ok
+test precondition_digest_matches_the_companion_vector ... ok
+test missing_apply_flag_and_preview_have_zero_effects ... ok
+test intent_records_and_binding_decisions_are_immutable ... ok
+test a_preset_change_refusal_explains_how_to_start_a_new_attempt ... ok
+test partial_native_migration_with_replaced_card_needs_recovery ... ok
+test mapped_migration_retains_card_id_history_and_scheduling ... ok
+test copied_marker_candidates_block_for_review ... ok
+test lost_request_without_ledger_row_resubmits_the_same_uuid_once ... ok
+test pending_native_operation_is_waited_on_not_resent ... ok
+test batch_stops_on_identity_fault_and_continues_after_item_failures ... ok
+test an_archive_copy_of_the_same_bytes_never_shadows_the_rendered_media ... ok
+test profile_switch_or_session_change_stops_reconciliation_until_rebind ... ok
+test migration_requires_accepted_schema_change_and_complete_mapping ... ok
+test rejected_create_fails_before_write_and_allows_a_new_attempt ... ok
+test media_collision_never_overwrites_and_identical_media_is_reused ... ok
+test crash_after_receipt_before_commit_finalizes_with_the_stored_receipt ... ok
+test create_commits_with_marker_snapshot_receipt_and_owner_release ... ok
+test reconciliation_finalizes_a_legacy_partial_after_a_later_attempt_committed ... ok
+test rejection_after_verified_media_is_a_known_partial_that_can_be_superseded ... ok
+test authority_identity_and_checkpoint_refusals_mutate_nothing ... ok
+test second_writer_is_rejected_by_the_collection_lease ... ok
+test source_edit_between_preparation_and_apply_conflicts_and_preserves_original ... ok
+test unknown_add_with_exact_marker_candidate_is_adopted ... ok
+test study_between_preparation_and_apply_is_captured_fresh_and_preserved ... ok
+test snapshot_exports_include_both_after_state_evidence_assets ... ok
+test unknown_status_without_candidates_never_resubmits ... ok
+test weak_binding_stale_revision_and_remote_bridge_are_refused ... ok
+test study_during_mutation_needs_recovery_without_success_claim ... ok
+test timeout_after_accepted_create_reconciles_to_one_note ... ok
+test reviewed_duplicates_are_skipped_while_create_new_still_applies ... ok
+test disk_full_after_native_acceptance_stops_and_recovery_discovers_result ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.24s
+
+
+running 24 tests
+test coverage_always_escalates_to_collection_package ... ok
+test abandoning_a_checkpoint_preserves_an_unrelated_final_file ... ok
+test invalid_requests_fail_before_journal_or_export ... ok
+test abandoning_an_unreceipted_checkpoint_removes_the_hard_linked_orphan ... ok
+test false_api_success_without_file_is_not_a_checkpoint ... ok
+test content_only_checkpoint_cannot_authorize_schema_action ... ok
+test checkpoint_failure_guarantees_zero_model_mutation ... ok
+test an_unknown_reshaped_or_absent_model_is_never_overwritten ... ok
+test exact_model_is_reused_and_same_name_different_manifest_blocks ... ok
+test gate_checks_binding_scope_reuse_and_artifact_bytes ... ok
+test created_model_is_journaled_before_call_and_verified ... ok
+test a_known_prior_model_is_updated_in_place_and_verified ... ok
+test rejected_install_without_effect_fails_before_write ... ok
+test partial_model_needs_recovery_and_blocks_new_attempts ... ok
+test a_lost_update_is_reconciled_from_evidence_and_read_back ... ok
+test crash_after_request_started_reconciles_as_unknown ... ok
+test lost_response_without_effect_closes_with_evidence_and_allows_retry ... ok
+test lost_response_reconciles_only_with_operation_evidence ... ok
+test rejected_and_unknown_exports_are_journaled_differently ... ok
+test truncated_package_fails_verification ... ok
+test claim_mismatch_and_foreign_path_fail ... ok
+test verified_checkpoint_has_receipt_restoration_and_committed_journal ... ok
+test missing_media_scheduling_or_card_fails_scope ... ok
+test abandoning_a_checkpoint_with_a_saved_receipt_commits_and_keeps_the_artifact ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 18 tests
+test apply_job_creation_requires_a_checkpoint_and_approved_ready_items ... ok
+test idle_controls_are_confirmed_but_a_held_lease_only_records_the_request ... ok
+test a_tampered_event_chain_fails_the_audit ... ok
+test permanent_failures_need_a_new_revision_and_the_stop_policy_stops_the_group ... ok
+test simulate_never_writes_and_apply_jobs_need_the_current_flag ... ok
+test a_worker_lost_mid_item_is_reconciled_from_its_recorded_operation ... ok
+test leases_expiring_during_a_native_call_are_renewed_before_accounting_and_dispatch ... ok
+test cancel_during_sent_write_keeps_the_committed_item_and_is_terminal ... ok
+test rollback_preview_and_group_rollback_use_the_job_as_group ... ok
+test delete_tombstones_only_terminal_jobs_and_keeps_every_record ... ok
+test a_job_adopts_its_checkpoint_group_so_items_reuse_it_without_an_age_window ... ok
+test an_unknown_outcome_stops_dispatch_and_a_restart_reconciles_without_duplicates ... ok
+test an_identity_fault_halts_the_group_and_the_audit_reports_a_partial_batch ... ok
+test transient_failures_are_retried_only_by_explicit_envelopes_within_the_budget ... ok
+test pause_during_sent_write_finishes_the_item_then_resume_continues_without_duplicates ... ok
+test an_expired_lease_of_a_live_worker_is_never_reclaimed ... ok
+test commit_interval_paces_mutations_and_only_the_verified_native_adapter_is_accepted ... ok
+test native_calls_longer_than_the_writer_lease_still_commit_both_items ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.62s
+
+
+running 41 tests
+test a_partial_return_to_applied_fields_does_not_allow_a_second_restore ... ok
+test a_changed_lineage_refuses_to_resume_a_restore ... ok
+test created_notes_are_kept_by_default_and_deleted_only_when_unchanged_and_unstudied ... ok
+test a_field_changed_back_to_its_original_value_needs_no_conflict_decision ... ok
+test an_unrewritable_colliding_media_reference_blocks_restore_before_any_effect ... ok
+test a_new_session_finalizes_a_committed_restore_using_only_its_receipt ... ok
+test colliding_original_media_uses_a_safe_alternate_name ... ok
+test a_created_note_returned_by_replacement_can_be_deleted_again ... ok
+test a_later_apply_blocks_restoring_an_older_restored_snapshot ... ok
+test crash_after_restore_receipt_or_commit_finalizes_without_new_effects ... ok
+test an_interrupted_second_restore_previews_and_resumes_the_same_journal ... ok
+test group_rollback_previews_and_restores_each_journaled_item ... ok
+test a_migration_undone_by_replacement_can_be_restored_again ... ok
+test an_update_undone_by_replacement_can_be_restored_again ... ok
+test a_new_session_never_resends_a_restore_with_verified_media ... ok
+test local_preview_reports_apply_changes_without_live_reads ... ok
+test known_partial_restore_with_verified_media_can_be_superseded ... ok
+test a_new_session_adopts_proven_restore_effects_without_mutating ... ok
+test media_is_restored_before_the_fields_that_reference_it ... ok
+test a_restore_that_kept_every_applied_value_cannot_be_repeated ... ok
+test retained_card_without_reverse_mapping_and_filtered_cards_block ... ok
+test missing_unarchived_media_needs_explicit_acceptance ... ok
+test later_personal_edits_conflict_until_explicitly_merged ... ok
+test rebind_requires_an_unresolved_restore_in_a_different_session ... ok
+test restore_requires_apply_flag_identity_variant_and_checkpoint ... ok
+test rebind_releases_the_native_owner_when_journal_persistence_fails ... ok
+test a_new_session_keeps_unproven_or_changed_restore_effects_stopped ... ok
+test reverse_mapping_refuses_studied_new_task_cards ... ok
+test restore_after_later_study_restores_content_and_keeps_new_history ... ok
+test rejected_reverse_effect_fails_before_write_and_allows_a_new_restore ... ok
+test reverse_migration_keeps_history_and_removes_only_reviewed_unstudied_cards ... ok
+test unknown_apply_outcome_must_be_reconciled_before_restore ... ok
+test rebind_refuses_a_changed_profile_or_lineage ... ok
+test a_new_session_closes_unsent_restore_work_and_allows_a_fresh_restore ... ok
+test unknown_reverse_effect_without_evidence_stays_in_recovery ... ok
+test plain_resume_requires_explicit_rebind_after_a_session_change ... ok
+test snapshots_that_are_not_apply_operations_are_inspect_only ... ok
+test rebind_closes_proven_absent_effects_and_allows_a_new_decision ... ok
+test reverse_migration_blocks_when_the_original_model_manifest_has_changed ... ok
+test rebind_keeps_pending_native_operations_open ... ok
+test every_reverse_effect_crash_boundary_resumes_the_same_restore_journal ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.07s
+
+
+running 10 tests
+test native_split_review_accepts_only_the_recorded_anchor ... ok
+test a_split_unit_is_never_applied_alone ... ok
+test group_preflight_failure_writes_nothing ... ok
+test unprovable_child_outcome_stops_the_group_before_the_anchor ... ok
+test children_are_created_first_then_the_anchor_keeps_its_history ... ok
+test rollback_restores_the_anchor_and_protects_studied_children ... ok
+test child_accepted_and_anchor_failed_resumes_without_duplicates ... ok
+test split_records_and_attempts_are_immutable ... ok
+test unknown_child_outcomes_are_reconciled_on_resume_never_recreated ... ok
+test a_lease_that_lapses_during_a_long_group_is_renewed_between_units ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.87s
+
+
+--- stderr ---
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/apply.rs (target/debug/build/linguist-application/c183d4a3a6eb9838/out/apply-c183d4a3a6eb9838)
+     Running tests/checkpoint_writes.rs (target/debug/build/linguist-application/c05cc8d4f46c99a5/out/checkpoint_writes-c05cc8d4f46c99a5)
+     Running tests/jobs_apply.rs (target/debug/build/linguist-application/8758f20a576025ee/out/jobs_apply-8758f20a576025ee)
+     Running tests/restore.rs (target/debug/build/linguist-application/ff8dd172d2889292/out/restore-ff8dd172d2889292)
+     Running tests/split.rs (target/debug/build/linguist-application/c793d50177d95d62/out/split-c793d50177d95d62)

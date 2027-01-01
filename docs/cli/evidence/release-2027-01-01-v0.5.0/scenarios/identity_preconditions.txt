@@ -1,0 +1,30 @@
+identity_preconditions
+scenario identity
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798800297774 -> 4
+plans show 7ec1c789-960b-456f-8c26-d876276a3161 -> 0
+plans edit 7ec1c789-960b-456f-8c26-d876276a3161 --base-revision 1 --patch /tmp/lab-desk-7af9fa70/sense.json --save-draft -> 4
+plans resolve-history 7ec1c789-960b-456f-8c26-d876276a3161 --item 585ad671-b29d-4e74-a97f-30614e2114ae --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 7ec1c789-960b-456f-8c26-d876276a3161 --digest lab-jcs-v1:plan:3c2c3fbe5c11eaccb3905e5ec680be7af092f64b142f3098cdbbcdd5b5c716ba -> 0
+plans validate 7ec1c789-960b-456f-8c26-d876276a3161 --revision 4 -> 0
+plans approve 7ec1c789-960b-456f-8c26-d876276a3161 --revision 4 --digest lab-jcs-v1:plan:f79424e519e01773a0c80b7d99612579f7655e3ae3978055df161f520d406ace --actor desktop-scenario -> 0
+apply 7ec1c789-960b-456f-8c26-d876276a3161 --revision 4 --accept-schema-change --apply -> 5
+source edited after approval: apply refused before any effect
+vocab add --expression 話す --meaning meaning --sense-key speak --target-language ja --tag release -> 0
+plans bind cef04612-4f27-4ae7-a7bd-22f5c6a98222 --digest lab-jcs-v1:plan:955fa1b80d1fc2fa4710abe80cd4609a84ecd4e22486f805082db114ab84463f -> 0
+plans validate cef04612-4f27-4ae7-a7bd-22f5c6a98222 --revision 2 -> 0
+plans approve cef04612-4f27-4ae7-a7bd-22f5c6a98222 --revision 2 --digest lab-jcs-v1:plan:b752596ab6dfbde8ee19faecac095de6a9c724bcdc0cc4af9e0c69b9f039f048 --actor desktop-scenario -> 0
+apply cef04612-4f27-4ae7-a7bd-22f5c6a98222 --revision 2 --apply -> 2
+apply cef04612-4f27-4ae7-a7bd-22f5c6a98222 --revision 2 --apply -> 0
+profile switch: refused; back on the bound profile the write commits
+vocab add --expression 聞く --meaning meaning --sense-key listen --target-language ja --tag release -> 0
+plans bind 9745d7fc-7215-429b-b753-2c1111115b3d --digest lab-jcs-v1:plan:627db4301dd8e094c896cf408474ffb062e47c0ddbc73793ad2850aa2aaaa75d -> 0
+plans validate 9745d7fc-7215-429b-b753-2c1111115b3d --revision 2 -> 0
+plans approve 9745d7fc-7215-429b-b753-2c1111115b3d --revision 2 --digest lab-jcs-v1:plan:296d27536c58b6aa5b19cdcfdcffad48ce6a624ff0e6819e913dd947dc567539 --actor desktop-scenario -> 0
+apply 9745d7fc-7215-429b-b753-2c1111115b3d --revision 2 --apply -> 2
+plans show 9745d7fc-7215-429b-b753-2c1111115b3d -> 0
+plans bind 9745d7fc-7215-429b-b753-2c1111115b3d --digest lab-jcs-v1:plan:296d27536c58b6aa5b19cdcfdcffad48ce6a624ff0e6819e913dd947dc567539 -> 0
+plans validate 9745d7fc-7215-429b-b753-2c1111115b3d --revision 3 -> 0
+plans approve 9745d7fc-7215-429b-b753-2c1111115b3d --revision 3 --digest lab-jcs-v1:plan:e6dca84b3a44515a2029f0c3e064b69e113b312b7982dcaace7f19a05578aeea --actor desktop-scenario -> 0
+apply 9745d7fc-7215-429b-b753-2c1111115b3d --revision 3 --apply -> 0
+lost sidecar lineage: refused until bound and approved again
