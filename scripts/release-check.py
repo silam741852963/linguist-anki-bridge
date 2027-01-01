@@ -339,7 +339,9 @@ def main():
     expected_scenarios = {"vocab_add", "grammar_add", "vocab_revamp", "vocab_revamp_home_deck",
                           "grammar_split", "grammar_split_crash", "native_faults",
                           "identity_preconditions", "batch_vocab_revamp", "vocab_split",
-                          "campaign_restart_recovery"}
+                          "campaign_restart_recovery", "restore_session_change_after_effect",
+                          "restore_session_change_before_running",
+                          "restore_undone_by_replacement_can_be_restored_again", "retag_crash_rebind"}
     scenarios_ok = r.ok("scenarios") and set(scenario_names) == expected_scenarios
     addon_sha = sha256(addon.read_bytes()) if addon.exists() else "missing"
     faults = (out / "scenarios" / "native_faults.txt").read_text() \
