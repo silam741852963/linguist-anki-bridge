@@ -287,8 +287,14 @@ Reclassify those plans from a fresh base instead.
       Their later revisions must never be approved, and `plans classify`
       only extends a plan's latest revision, so these need classify from
       the applied revision first.
-    - 3 `RETAG_RENDER_BLOCKED` (1654787651706, 1658496172086,
-      1671805775824).
+      Done the same day with the new `plans classify --from-revision`:
+      517c483c rev 36 (from 33) and f9e10a25 rev 20 (from 17), approved
+      by claude-agent for the applied items only; 40 notes retagged
+      (checkpoint 7f5a4d67).
+    - 3 `RETAG_RENDER_BLOCKED` (1654787651706 内面, 1658496172086 門,
+      1671805775824 的): their applied documents carry
+      `VOCAB_SPLIT_REQUIRED` and `AUDIO_NOT_FOUND`, so retag refuses to
+      render them; they need a split and redo, not a retag.
   - Release **v0.5.0** published (tag on 76237a3; release check on cli-dev
     `release-2027-01-01-v0.5.0`: all 14 gates pass). Companion add-on
     0.7.2. The binary is installed as `~/.local/bin/linguist-anki-bridge`

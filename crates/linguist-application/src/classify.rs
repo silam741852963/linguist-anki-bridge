@@ -199,6 +199,11 @@ pub struct ClassifyRequest<'a> {
     pub batch: usize,
     /// At most this many notes in this run.
     pub limit: Option<usize>,
+    /// An earlier approved revision of the same plan whose content is
+    /// classified instead of the latest one's: the child is that content
+    /// with profiles, published after the latest. For a plan whose later
+    /// revisions must not be approved.
+    pub from: Option<&'a PlanRevision>,
 }
 
 /// Classify the pending documents of `base` (the plan's latest revision) and
@@ -215,6 +220,24 @@ pub fn classify_plan(
     {
         return Err("CLASSIFY_BASE_CONFLICT".into());
     }
+    let latest = base;
+    let base = match request.from {
+        Some(from) if from.id != latest.id || from.revision >= latest.revision => {
+            return Err(
+                "CLASSIFY_FROM_REVISION_INVALID: an earlier revision of the same plan".into(),
+            );
+        }
+        Some(from) => {
+            if store
+                .approval_records_for(from.id, from.revision)?
+                .is_empty()
+            {
+                return Err("CLASSIFY_FROM_NOT_APPROVED: the revision has no approval".into());
+            }
+            from
+        }
+        None => latest,
+    };
     let settings = request.settings;
     if settings.values["llm.enabled"] != true {
         return Err("GENERATION_DISABLED: enable llm.enabled in current settings".into());
@@ -276,7 +299,8 @@ pub fn classify_plan(
     let mut result = json!({
         "schema_version": 1,
         "plan_id": base.id,
-        "base_revision": base.revision,
+        "base_revision": latest.revision,
+        "from_revision": request.from.map(|f| f.revision),
         "pending": pending(base).len(),
         "sent": calls.iter().map(|c| c["notes"].as_u64().unwrap_or(0)).sum::<u64>(),
         "classified": profiles.len(),
@@ -290,7 +314,7 @@ pub fn classify_plan(
         };
     }
     let mut child = base.clone();
-    child.revision = base
+    child.revision = latest
         .revision
         .checked_add(1)
         .ok_or("GENERATION_REVISION_LIMIT")?;

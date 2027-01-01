@@ -1080,6 +1080,9 @@ enum PlanCommand {
         /// At most this many notes in this run.
         #[arg(long)]
         limit: Option<usize>,
+        /// Classify this earlier approved revision's content instead of the latest's (for a plan whose later revisions must not be approved); the result is still published after the latest.
+        #[arg(long)]
+        from_revision: Option<u32>,
         /// Make the agent calls and publish the revision.
         #[arg(long)]
         run: bool,
@@ -2599,21 +2602,30 @@ fn run(cli: Cli) -> Result<u8, String> {
                     digest,
                     batch,
                     limit,
+                    from_revision,
                     run,
                 } => {
                     let base = store.revision(plan, base_revision)?;
+                    let from = match from_revision {
+                        Some(n) if n >= base_revision => {
+                            return Err("CLASSIFY_FROM_REVISION_INVALID: an earlier revision of the same plan".into());
+                        }
+                        Some(n) => Some(store.revision(plan, n)?),
+                        None => None,
+                    };
                     if store.latest_revision(plan)? != base_revision
                         || base.approval_digest().map_err(|e| e.to_string())? != digest
                     {
                         return Err("CLASSIFY_BASE_CONFLICT".into());
                     }
-                    let pending = linguist_application::classify::pending(&base);
+                    let pending =
+                        linguist_application::classify::pending(from.as_ref().unwrap_or(&base));
                     let sent = limit.map_or(pending.len(), |l| l.min(pending.len()));
                     if !run {
                         emit(
                             &serde_json::json!({"schema_version":1,"plan_id":plan,"base_revision":base_revision,
-                            "pending":pending.len(),"would_send":sent,"calls":sent.div_ceil(batch.clamp(1, 50)),"executed":false,
-                            "next_command":format!("linguist-anki-bridge plans classify {plan} --base-revision {base_revision} --digest {digest} --run")}),
+                            "from_revision":from_revision,"pending":pending.len(),"would_send":sent,"calls":sent.div_ceil(batch.clamp(1, 50)),"executed":false,
+                            "next_command":format!("linguist-anki-bridge plans classify {plan} --base-revision {base_revision} --digest {digest}{} --run", from_revision.map(|n| format!(" --from-revision {n}")).unwrap_or_default())}),
                         )?;
                         return Ok(0);
                     }
@@ -2629,6 +2641,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                             environment: &environment,
                             batch,
                             limit,
+                            from: from.as_ref(),
                         },
                     )?;
                     let published = result.get("revision").is_some();

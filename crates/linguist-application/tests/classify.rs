@@ -113,6 +113,7 @@ fn a_classified_profile_reaches_the_note_through_its_approval() {
             environment: &environment,
             batch: 25,
             limit: None,
+            from: None,
         },
     )
     .unwrap();
@@ -200,6 +201,7 @@ fn a_reply_outside_the_taxonomy_publishes_nothing() {
         environment: &environment,
         batch: 25,
         limit: None,
+        from: None,
     };
     let result = classify_plan(&mut s.store, &base, s.digest, &request).unwrap();
     assert_eq!(result["classified"], 0, "{result}");
@@ -245,6 +247,7 @@ fn review_decisions_follow_a_classified_document_to_its_new_digest() {
             environment: &environment,
             batch: 25,
             limit: None,
+            from: None,
         },
     )
     .unwrap();
@@ -266,4 +269,101 @@ fn review_decisions_follow_a_classified_document_to_its_new_digest() {
         .flat_map(|item| item.issues.iter().map(|i| i.code.as_str()))
         .collect();
     assert!(!codes.contains(&"STAGED_RENDER_MISMATCH"), "{codes:?}");
+}
+
+/// A plan whose later revision must not be approved (it rewrote content)
+/// is classified from its applied revision: the child carries that
+/// revision's content with the profile, and retag writes only the profile.
+#[test]
+fn a_plan_is_classified_from_its_applied_revision_past_a_later_one() {
+    let mut s = setup(Kind::Update);
+    let mut anki = Anki::new(&s, Kind::Update);
+    applied(&mut s, &mut anki);
+    let applied_revision = s.store.revision(s.plan.id, 1).unwrap();
+    // Revision 2 rewrites the meaning and is never approved.
+    let mut later = applied_revision.clone();
+    later.revision = 2;
+    later.parent_digest = Some(s.digest.into());
+    later.binding = None;
+    let linguist_core::LearningContent::Vocabulary(v) = &mut later.documents[0].content else {
+        panic!("vocabulary")
+    };
+    v.meaning = "a rewritten meaning".into();
+    later.rendered = linguist_core::render::render_ready(&later.documents);
+    let later_digest = s.store.publish_revision(&later).unwrap();
+    let latest = s.store.revision(s.plan.id, 2).unwrap();
+    let (settings, environment) = agent(&s, reply(&s, &leaf()));
+    let request = |from| ClassifyRequest {
+        settings: &settings,
+        environment: &environment,
+        batch: 25,
+        limit: None,
+        from,
+    };
+
+    // Without --from-revision the latest (rewritten) content would be used;
+    // a from revision that is not earlier, or not approved, is refused.
+    let error = classify_plan(
+        &mut s.store,
+        &latest,
+        &later_digest,
+        &request(Some(&latest)),
+    )
+    .unwrap_err();
+    assert!(
+        error.starts_with("CLASSIFY_FROM_REVISION_INVALID"),
+        "{error}"
+    );
+
+    let result = classify_plan(
+        &mut s.store,
+        &latest,
+        &later_digest,
+        &request(Some(&applied_revision)),
+    )
+    .unwrap();
+    assert_eq!(
+        (result["revision"].clone(), result["from_revision"].clone()),
+        (json!(3), json!(1)),
+        "{result}"
+    );
+    let child = s.store.revision(s.plan.id, 3).unwrap();
+    assert_eq!(child.parent_digest.as_deref(), Some(later_digest.as_str()));
+    assert!(profile_only(
+        &applied_revision.documents[0],
+        &child.documents[0]
+    ));
+
+    approve(&mut s, 3, result["digest"].as_str().unwrap());
+    let latest_ops = latest_by_note(&s.store).unwrap();
+    let change = propose(
+        &s.store,
+        &mut anki,
+        &mut Revisions::default(),
+        10,
+        latest_ops.get(&10),
+    )
+    .unwrap();
+    let domain_tag = format!("lab::domain::{}", leaf());
+    match &change.verdict {
+        Verdict::Change {
+            tags_added, fields, ..
+        } => {
+            assert!(tags_added.contains(&domain_tag), "{tags_added:?}");
+            // Only the tags change: the rewritten meaning is not rendered.
+            assert!(!fields.iter().any(|f| f == "Meaning"), "{fields:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // Revision 2 has no approval, so it cannot be a from revision.
+    let newest = s.store.revision(s.plan.id, 3).unwrap();
+    let error = classify_plan(
+        &mut s.store,
+        &newest,
+        result["digest"].as_str().unwrap(),
+        &request(Some(&latest)),
+    )
+    .unwrap_err();
+    assert!(error.starts_with("CLASSIFY_FROM_NOT_APPROVED"), "{error}");
 }

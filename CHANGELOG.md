@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `plans classify --from-revision N` classifies an earlier approved revision's content instead of the latest's and publishes it after the latest, for a plan whose later revisions must not be approved; `notes retag` then writes only the profile. An unapproved or not-earlier revision is refused (`CLASSIFY_FROM_NOT_APPROVED`, `CLASSIFY_FROM_REVISION_INVALID`).
+
 ## 0.5.0 — 2027-01-01
 
 - Companion add-on 0.7.2: the staged-media cleanup below changes the add-on, so it gets its own version; the binary still accepts 0.7.1.
