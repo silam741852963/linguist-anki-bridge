@@ -1,6 +1,6 @@
-# Command examples for linguist-anki-bridge 0.4.0
+# Command examples for linguist-anki-bridge 0.5.0
 
-These examples match release 0.4.0 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.3.0 does.
+These examples match release 0.5.0 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.5.0 does.
 
 ## Setup and diagnostics
 
@@ -59,7 +59,7 @@ A revamp draft stops at `SOURCE_NATIVE_HISTORY_REVIEW` until `plans resolve-hist
 
 ## Install the companion add-on
 
-Collection writes go through the companion add-on `linguist-bridge-0.4.0.ankiaddon`, published with this release. Install it in Anki (Tools > Add-ons > Install from file) next to AnkiConnect, set an AnkiConnect API key and restart Anki. The companion is pinned to Anki 25.09.2; on any other build it registers nothing and every write stays unavailable.
+Collection writes go through the companion add-on `linguist-bridge-0.7.2.ankiaddon`, published with this release. Install it in Anki (Tools > Add-ons > Install from file) next to AnkiConnect, set an AnkiConnect API key and restart Anki. The companion is pinned to Anki 25.09.2; on any other build it registers nothing and every write stays unavailable.
 
 ```sh
 linguist-anki-bridge doctor --bridge

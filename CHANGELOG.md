@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.5.0 — 2027-01-01
+
+- Companion add-on 0.7.2: the staged-media cleanup below changes the add-on, so it gets its own version; the binary still accepts 0.7.1.
 - Generation: a local (Ollama) draft that fails the schema, uses a field it was not asked for, leaves an example incomplete or adds too few new examples is sent back to the same model with the failed check named, up to `llm.repair_attempts` (default 2) times, before the next provider is tried. The setting existed but nothing used it. A repair turn shifts the seed by one, so it is not the rejected reply again, and the archived `wire_request` (with `repairs_used`) is the request that produced the accepted draft. Facts are never repaired (EV-11 benchmark: 書く and 水 drafts came back with one new example).
 - Prompts: vocabulary and grammar examples must be new; a model repeated the learner's own example as one of its two, so the draft was too thin.
 - EV-11 benchmark (`scripts/model-benchmark.py`): measures the local model alone (`llm.provider=ollama`, `llm.fallback=[]`); the default fallback agents ran in its throwaway home and their "not logged in" text hid the real error codes. New `--model`; the report records `repair_attempts`.
@@ -26,7 +29,6 @@
   - `resume-binding-decision` accepts a restore-decision digest (`lab-restore-decision-v1`), so retag restores resume after a session rebind.
   - Merged duplicates (wp-24 #9) accepted: a read-only scan of all 14 merge records found no FSRS memory state to lose; OP-81 now lists what a merge restore does not bring back.
 - Release check 2027-01-01: all 14 gates pass for the first time (EV-02 settings proofs, EV-11 local model at least 95%); every known limit of the 360 is now Resolved, Accepted or Obsolete.
-- Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
 
 ## 0.4.0 — 2026-12-31
 
