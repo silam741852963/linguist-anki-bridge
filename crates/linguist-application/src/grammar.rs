@@ -252,6 +252,14 @@ pub(crate) fn publish_split(
                 .map(|m| m.digest.clone())
                 .collect();
             document.media.retain(|m| m.role != MediaRole::KanjiStroke);
+            // A note already revamped carries its old stroke GIFs as source
+            // files with the same digest: their format and OCR evidence
+            // stays, or their review has nothing to judge (WP-24 follow-up
+            // 2027-01-01: 内面, 門 stuck on SOURCE_MEDIA_EVIDENCE_MISSING).
+            let strokes: Vec<String> = strokes
+                .into_iter()
+                .filter(|digest| !document.media.iter().any(|m| &m.digest == digest))
+                .collect();
             // The original's drafts were of the whole note: a unit drafts
             // its own word with a fresh budget. Inherited, they spent it, and
             // every unit was deferred with no examples, losing the split

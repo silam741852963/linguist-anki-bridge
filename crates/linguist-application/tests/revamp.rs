@@ -2838,3 +2838,94 @@ fn a_drill_page_is_rewritten_in_place_as_one_production_drill() {
     drop(store);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// A note already revamped carries its old stroke GIFs as source files with
+/// the digest of the stroke media the app generates: a split unit drops the
+/// generated strokes but keeps the source files' format and OCR evidence,
+/// so their review can still archive them (内面 ないめん/うちづら).
+#[test]
+fn a_split_keeps_evidence_of_source_files_that_share_a_stroke_digest() {
+    use linguist_application::vocab_split;
+    use linguist_core::records::{Evidence, MediaAsset, MediaRole};
+    let (capture, mut settings) = setup(
+        "japanese_vocab",
+        &[("Word", "内面"), ("Pronunciation", "ないめん/うちづら")],
+        &[("expression", "Word"), ("pronunciation", "Pronunciation")],
+    );
+    let root = std::env::temp_dir().join(format!("lab-split-strokes-{}", uuid::Uuid::new_v4()));
+    settings
+        .values
+        .insert("storage.state_dir".into(), json!(root));
+    let prepared = publish_capture_draft(
+        &capture,
+        &settings,
+        "japanese_vocab",
+        &BTreeMap::from([("HOME".into(), "/tmp/lab-split-strokes".into())]),
+    )
+    .unwrap();
+    let mut store = linguist_store::Store::open(&root).unwrap();
+    let first = store.revision(prepared.plan_id, 1).unwrap();
+    let mut plan = first.clone();
+    let stored = store
+        .publish_asset(b"GIF89a stroke order", 1024 * 1024)
+        .unwrap();
+    let digest = stored.as_str();
+    let name = format!("lab_stroke_{digest}.gif");
+    let source_id = plan.documents[0].sources[0].id;
+    let source: MediaAsset = serde_json::from_value(json!({
+        "attribution": "User's own collection media (previous note).", "digest": digest,
+        "filename": name, "license": null, "mime": "image/gif", "original_filename": name,
+        "owner": "source", "role": "archive", "size_bytes": 19, "source_id": source_id}))
+    .unwrap();
+    let generated: MediaAsset = serde_json::from_value(json!({
+        "attribution": "Stroke order animation", "digest": digest, "filename": name,
+        "license": "CC-BY-SA-3.0", "mime": "image/gif", "original_filename": "5185.gif",
+        "owner": "app", "role": "kanji_stroke", "size_bytes": 19, "source_id": null}))
+    .unwrap();
+    let evidence = |field: &str| -> Evidence {
+        serde_json::from_value(json!({"ambiguous": false, "claim": "{}", "field": field,
+            "id": uuid::Uuid::new_v4(), "language": "ja", "provenance": "source",
+            "region_id": null, "source_id": source_id, "source_url": null,
+            "target": {"digest": digest, "kind": "media_asset"}}))
+        .unwrap()
+    };
+    let document = &mut plan.documents[0];
+    document.media.extend([source, generated]);
+    document.evidence.push(evidence("media_format"));
+    document.evidence.push(evidence(&format!("ocr:{digest}")));
+    plan.parent_digest = Some(first.approval_digest().unwrap());
+    plan.revision = 2;
+    store.publish_revision(&plan).unwrap();
+    let mut request = vocab_split::template(&plan, plan.documents[0].id).unwrap();
+    request.actor = "reviewer".into();
+    request.base_digest = plan.approval_digest().unwrap();
+    request.input_digest = plan.documents[0].semantic_digest().unwrap();
+    let raw = linguist_core::canonical::bytes(&request).unwrap();
+    let revision = vocab_split::split(&mut store, &plan, &request, &raw).unwrap();
+    assert_eq!(revision.documents.len(), 2);
+    for document in &revision.documents {
+        assert!(
+            document
+                .media
+                .iter()
+                .all(|m| m.role != MediaRole::KanjiStroke)
+        );
+        let kept = |field: &str| {
+            document.evidence.iter().any(|e| {
+                e.field == field
+                    && matches!(&e.target, Some(linguist_core::records::EvidenceTarget::MediaAsset { digest: d }) if d == digest)
+            })
+        };
+        if document.media.iter().any(|m| m.digest == digest) {
+            assert!(kept("media_format"), "format evidence of {name}");
+            assert!(kept(&format!("ocr:{digest}")), "OCR evidence of {name}");
+        }
+    }
+    assert!(
+        revision
+            .documents
+            .iter()
+            .any(|d| d.media.iter().any(|m| m.digest == digest)),
+        "the source stroke file stays with a unit"
+    );
+}

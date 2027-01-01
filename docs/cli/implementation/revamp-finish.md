@@ -299,3 +299,7 @@ Reclassify those plans from a fresh base instead.
     `release-2027-01-01-v0.5.0`: all 14 gates pass). Companion add-on
     0.7.2. The binary is installed as `~/.local/bin/linguist-anki-bridge`
     and as the lab head.
+  - The 3 render-blocked notes were split by campaign
+    `d508d3c4-c1c4-47ae-9fd1-2911b6eac6fd` (closed): 内面 → ないめん +
+    うちづら, 的 → てき (anchor) + まと, 門 → もん + かど. Every vocabulary
+    note now has a domain. The user synced to AnkiWeb (Upload).
