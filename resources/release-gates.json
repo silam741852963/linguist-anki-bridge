@@ -20,7 +20,7 @@
         "RV-15"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-01.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-01.json"
       ]
     },
     {
@@ -44,7 +44,7 @@
         "RV-13"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-02.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-02.json"
       ]
     },
     {
@@ -64,7 +64,7 @@
         "RV-01"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-03.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-03.json"
       ]
     },
     {
@@ -85,7 +85,7 @@
         "RV-03"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-04.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-04.json"
       ]
     },
     {
@@ -108,7 +108,7 @@
         "RV-02"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-05.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-05.json"
       ]
     },
     {
@@ -133,7 +133,7 @@
         "RV-09"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-06.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-06.json"
       ]
     },
     {
@@ -156,7 +156,7 @@
         "RV-14"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-07.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-07.json"
       ]
     },
     {
@@ -177,7 +177,7 @@
         "RV-10"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-08.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-08.json"
       ]
     },
     {
@@ -196,7 +196,7 @@
         "RV-06"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-09.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-09.json"
       ]
     },
     {
@@ -220,7 +220,7 @@
         "RV-15"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-10.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-10.json"
       ]
     },
     {
@@ -247,7 +247,7 @@
         "RV-11"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-11.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-11.json"
       ]
     },
     {
@@ -269,7 +269,7 @@
         "RV-08"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-12.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-12.json"
       ]
     },
     {
@@ -291,7 +291,7 @@
         "RV-12"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-13.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-13.json"
       ]
     },
     {
@@ -318,7 +318,7 @@
         "RV-09"
       ],
       "evidence_paths": [
-        "docs/cli/evidence/release-2027-01-01/EV-14.json"
+        "docs/cli/evidence/release-2027-01-01-v0.5.0/EV-14.json"
       ]
     }
   ]
