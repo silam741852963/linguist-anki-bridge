@@ -278,3 +278,18 @@ Reclassify those plans from a fresh base instead.
     on cli-dev `release-2026-12-31`: 12 of 14 gates, EV-02 blocked, EV-11
     benchmark not run). The binary is installed as
     `~/.local/bin/linguist-anki-bridge`.
+- 2027-01-01:
+  - Step 3 check: 12,198 of 12,337 applied vocabulary notes had a
+    `lab::domain::` tag. Of the 139 without one, 96 were classified (31
+    plans, Codex), approved by claude-agent and retagged (checkpoint
+    e0b8d5b7). 43 remain:
+    - 40 on plans 517c483c (applied rev 33) and f9e10a25 (applied rev 17).
+      Their later revisions must never be approved, and `plans classify`
+      only extends a plan's latest revision, so these need classify from
+      the applied revision first.
+    - 3 `RETAG_RENDER_BLOCKED` (1654787651706, 1658496172086,
+      1671805775824).
+  - Release **v0.5.0** published (tag on 76237a3; release check on cli-dev
+    `release-2027-01-01-v0.5.0`: all 14 gates pass). Companion add-on
+    0.7.2. The binary is installed as `~/.local/bin/linguist-anki-bridge`
+    and as the lab head.
