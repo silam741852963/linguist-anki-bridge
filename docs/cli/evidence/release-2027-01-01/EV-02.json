@@ -1,0 +1,102 @@
+{
+ "schema_version": 1,
+ "gate_id": "EV-02",
+ "status": "pass",
+ "version_matrix": {
+  "linguist-anki-bridge": "0.4.0",
+  "git_commit": "5d0da08afe70192442ba839138f069776287d14e",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22) (Arch Linux rust 1:1.101.0-1)",
+  "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16) (Arch Linux rust 1:1.101.0-1)",
+  "rust_msrv_declared": "1.98.1",
+  "python": "Python 3.15.3",
+  "anki_python": "Python 3.14.10",
+  "anki": "25.09.2 3d813c83",
+  "node": "v26.13.1",
+  "tesseract": "tesseract 5.5.6",
+  "tesseract_languages": "eng,jpn,osd,vie",
+  "ollama": "0.40.26",
+  "kernel": "Linux 7.4.0-1-omarchy",
+  "crate:ammonia": "4.2.0",
+  "crate:clap": "4.6.7",
+  "crate:image": "0.25.10",
+  "crate:libsqlite3-sys": "0.38.2",
+  "crate:reqwest": "0.13.5",
+  "crate:rusqlite": "0.40.2",
+  "crate:rustls": "0.23.46",
+  "crate:schemars": "1.2.2",
+  "crate:serde": "1.0.229",
+  "crate:serde_jcs": "0.2.0",
+  "crate:serde_json": "1.0.151",
+  "crate:symphonia": "0.6.1",
+  "crate:toml": "0.9.12+spec-1.1.0",
+  "crate:uuid": "1.26.1",
+  "crate:yaml-rust2": "0.13.0",
+  "crate:zip": "8.6.0",
+  "crate:zstd": "0.14.0"
+ },
+ "fixture_hashes": {
+  "docs/cli/configuration/settings-registry.json": "94d0fc0f0eb88acf573dba95c8288e928f57050149207f283475d96d8761a3fe",
+  "docs/cli/configuration/purpose-defaults.json": "185af63701b2b0020cdd7ddf5034bbd016444cc2f893fe77e04ad7356468e5fa",
+  "docs/cli/configuration/setting-proofs.json": "9844de305cb21d67b8e75bbc511969bbe8fa3d23e09e130f1b756233793ad32a"
+ },
+ "commands": [
+  {
+   "redacted_argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "-p",
+    "linguist-config",
+    "--test",
+    "coverage",
+    "--test",
+    "presets",
+    "--test",
+    "config",
+    "--test",
+    "setting_proofs"
+   ],
+   "invocation_digest": "60abdab328ce875ceb9663968ae0c7c13a3adaae2117dc54b9fa77948d55f4dd",
+   "exit_code": 0,
+   "output_digest": "090e0e542999aeef59c83917ed119c505257f86ab0b119447538888ae5419a26",
+   "log_digest": "bf53a283af3a33f79d0f65fa23e8caa06ecbc9f2438534a18b974caa5da0e278"
+  },
+  {
+   "redacted_argv": [
+    "/usr/bin/python3.14",
+    "scripts/verify-config-schema.py"
+   ],
+   "invocation_digest": "545334904da442d17c3fa9e7cf0ba90e3885235de1e8b1a3a226b8f2cbb7e3e2",
+   "exit_code": 0,
+   "output_digest": "6e84d4bb1d920e6bbc554d5292645f5557abf3092af4611127249f5670d54f7e",
+   "log_digest": "259d56a68b9ca86041bece2adc8ee53434a0f713d6f8548b6a0eb5c121c5fdf7"
+  }
+ ],
+ "assertions": [
+  {
+   "name": "every registry entry has a consumer or reported unavailable feature",
+   "passed": true,
+   "observed": "186 entries"
+  },
+  {
+   "name": "final purpose presets",
+   "passed": true,
+   "observed": "4 presets"
+  },
+  {
+   "name": "normalized config schema covers defaults",
+   "passed": true,
+   "observed": "186 entries"
+  },
+  {
+   "name": "every setting names a non-default behaviour test that exists",
+   "passed": true,
+   "observed": "186 proven, 0 unproven: none"
+  }
+ ],
+ "artifact_refs": [
+  "docs/cli/evidence/release-2027-01-01/logs/config_schema.txt",
+  "docs/cli/evidence/release-2027-01-01/logs/settings_coverage.txt"
+ ],
+ "failure_code": null
+}

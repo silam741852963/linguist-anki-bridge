@@ -1,0 +1,703 @@
+$ python3 scripts/model-benchmark.py
+exit 0
+
+{
+ "schema_version": 1,
+ "model": "gemma4:12b",
+ "model_digest": "4eb23ef187e2c5462566d6a1d3bbbc2f1346d0b4327cbb66d58fffbcc9b2b05c",
+ "fixtures": 56,
+ "attempted": 55,
+ "generated": 54,
+ "schema_failures": 0,
+ "schema_compliance": 0.9818,
+ "bounded_repair_used": true,
+ "repair_attempts": 2,
+ "latency_seconds": {
+  "min": 8.84,
+  "median": 14.27,
+  "max": 31.67
+ },
+ "ollama_ps": [
+  {
+   "name": "gemma4:12b",
+   "size": 8417957641,
+   "size_vram": 8417957641
+  }
+ ],
+ "items": [
+  {
+   "id": "VA-JA-01",
+   "exit_code": 4,
+   "seconds": 23.86,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-02",
+   "exit_code": 4,
+   "seconds": 29.19,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-03",
+   "exit_code": 4,
+   "seconds": 17.52,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-04",
+   "exit_code": 4,
+   "seconds": 18.16,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-05",
+   "exit_code": 4,
+   "seconds": 19.46,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-06",
+   "exit_code": 4,
+   "seconds": 17.31,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-07",
+   "exit_code": 4,
+   "seconds": 19.74,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED",
+    "SPELLING_CUE_MISSING"
+   ]
+  },
+  {
+   "id": "VA-JA-08",
+   "exit_code": 4,
+   "seconds": 17.4,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED",
+    "SPELLING_CUE_MISSING"
+   ]
+  },
+  {
+   "id": "VA-JA-09",
+   "exit_code": 4,
+   "seconds": 0.09,
+   "generated": false,
+   "error": "GENERATION_ACCEPTED_ANSWER_REQUIRED",
+   "attempted": false
+  },
+  {
+   "id": "VA-JA-10",
+   "exit_code": 4,
+   "seconds": 17.07,
+   "generated": false,
+   "error": "GENERATION_EXPLANATION_LANGUAGE",
+   "attempted": true
+  },
+  {
+   "id": "VA-JA-11",
+   "exit_code": 4,
+   "seconds": 31.67,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_EXAMPLE_EVIDENCE_REQUIRED",
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-12",
+   "exit_code": 4,
+   "seconds": 17.65,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-JA-15",
+   "exit_code": 4,
+   "seconds": 15.53,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-01",
+   "exit_code": 4,
+   "seconds": 13.99,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-02",
+   "exit_code": 4,
+   "seconds": 15.35,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-03",
+   "exit_code": 4,
+   "seconds": 14.21,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-04",
+   "exit_code": 4,
+   "seconds": 14.82,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-05",
+   "exit_code": 4,
+   "seconds": 20.51,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-06",
+   "exit_code": 4,
+   "seconds": 17.13,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-07",
+   "exit_code": 4,
+   "seconds": 18.3,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED",
+    "SPELLING_CUE_MISSING"
+   ]
+  },
+  {
+   "id": "VA-EN-08",
+   "exit_code": 4,
+   "seconds": 16.27,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-09",
+   "exit_code": 4,
+   "seconds": 19.37,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-10",
+   "exit_code": 4,
+   "seconds": 12.47,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-11",
+   "exit_code": 4,
+   "seconds": 14.27,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-14",
+   "exit_code": 4,
+   "seconds": 14.95,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "VA-EN-15",
+   "exit_code": 4,
+   "seconds": 13.97,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-01",
+   "exit_code": 4,
+   "seconds": 17.65,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-02",
+   "exit_code": 4,
+   "seconds": 20.59,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-03",
+   "exit_code": 4,
+   "seconds": 10.04,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-04",
+   "exit_code": 4,
+   "seconds": 15.45,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-05",
+   "exit_code": 4,
+   "seconds": 15.86,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-06",
+   "exit_code": 4,
+   "seconds": 9.6,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-07",
+   "exit_code": 4,
+   "seconds": 8.84,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED",
+    "GRAMMAR_APPLICATION_RETIRED"
+   ]
+  },
+  {
+   "id": "GA-JA-08",
+   "exit_code": 4,
+   "seconds": 8.98,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-09",
+   "exit_code": 4,
+   "seconds": 9.95,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-10",
+   "exit_code": 4,
+   "seconds": 18.4,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-11",
+   "exit_code": 4,
+   "seconds": 14.19,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-12",
+   "exit_code": 4,
+   "seconds": 17.69,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-13",
+   "exit_code": 4,
+   "seconds": 9.52,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_EXAMPLE_EVIDENCE_REQUIRED",
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-14",
+   "exit_code": 4,
+   "seconds": 12.9,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-JA-15",
+   "exit_code": 4,
+   "seconds": 12.06,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-01",
+   "exit_code": 4,
+   "seconds": 10.49,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-02",
+   "exit_code": 4,
+   "seconds": 10.01,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-03",
+   "exit_code": 4,
+   "seconds": 15.11,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-04",
+   "exit_code": 4,
+   "seconds": 9.21,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-05",
+   "exit_code": 4,
+   "seconds": 10.39,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-06",
+   "exit_code": 4,
+   "seconds": 10.52,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-07",
+   "exit_code": 4,
+   "seconds": 11.06,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-08",
+   "exit_code": 4,
+   "seconds": 9.09,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED",
+    "GRAMMAR_APPLICATION_RETIRED"
+   ]
+  },
+  {
+   "id": "GA-EN-09",
+   "exit_code": 4,
+   "seconds": 10.2,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-10",
+   "exit_code": 4,
+   "seconds": 9.11,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-11",
+   "exit_code": 4,
+   "seconds": 10.34,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-12",
+   "exit_code": 4,
+   "seconds": 10.16,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-13",
+   "exit_code": 4,
+   "seconds": 11.89,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_EXAMPLE_EVIDENCE_REQUIRED",
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-14",
+   "exit_code": 4,
+   "seconds": 9.79,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  },
+  {
+   "id": "GA-EN-15",
+   "exit_code": 4,
+   "seconds": 11.74,
+   "generated": true,
+   "error": null,
+   "attempted": true,
+   "issues": [
+    "GENERATED_FACT_REVIEW",
+    "GENERATION_ENGINE_UNVERIFIED"
+   ]
+  }
+ ]
+}
+
+--- stderr ---

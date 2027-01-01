@@ -1,0 +1,10 @@
+$ python3 -m unittest discover -s addons/linguist_bridge/tests
+exit 0
+
+
+--- stderr ---
+.........................sssssss.................................................
+----------------------------------------------------------------------
+Ran 81 tests in 0.391s
+
+OK (skipped=7)

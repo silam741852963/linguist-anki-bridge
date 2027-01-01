@@ -1,0 +1,17 @@
+vocab_revamp_home_deck
+scenario vocab_revamp_home_deck
+models install english_vocab --apply -> 0
+vocab revamp --note-id 1798784270974 -> 4
+plans show e2df773c-7ecd-47e2-8a49-465acb764a7e --issues-only -> 0
+plans show e2df773c-7ecd-47e2-8a49-465acb764a7e -> 0
+plans edit e2df773c-7ecd-47e2-8a49-465acb764a7e --base-revision 1 --patch /tmp/lab-desk-56896ee3/review.patch.json --save-draft -> 4
+plans resolve-history e2df773c-7ecd-47e2-8a49-465acb764a7e --item fabddc82-a1f1-418c-9ff7-5c1f09597293 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind e2df773c-7ecd-47e2-8a49-465acb764a7e --digest lab-jcs-v1:plan:c006045512a6681da77fc6824d8b3cc64fb5a5d6b4bf05d6ad6e3f0f9810ed82 -> 0
+plans validate e2df773c-7ecd-47e2-8a49-465acb764a7e --revision 4 -> 0
+plans approve e2df773c-7ecd-47e2-8a49-465acb764a7e --revision 4 --digest lab-jcs-v1:plan:4e8ab0480a959663dab43c43f652c21e317780ed4d73fe98ac777cc6b55a61b9 --actor desktop-scenario -> 0
+apply e2df773c-7ecd-47e2-8a49-465acb764a7e --revision 4 --accept-schema-change --apply -> 0
+snapshots restore a9a005e5-1b5a-4ff8-a87a-b7479b3af5af -> 0
+snapshots restore a9a005e5-1b5a-4ff8-a87a-b7479b3af5af --decision /tmp/lab-desk-56896ee3/decision-a9a005e5-1b5a-4ff8-a87a-b7479b3af5af.json --apply -> 5
+restore without a field decision refused: Meaning
+snapshots restore a9a005e5-1b5a-4ff8-a87a-b7479b3af5af -> 0
+snapshots restore a9a005e5-1b5a-4ff8-a87a-b7479b3af5af --decision /tmp/lab-desk-56896ee3/decision-a9a005e5-1b5a-4ff8-a87a-b7479b3af5af.json --apply -> 0

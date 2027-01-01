@@ -1,0 +1,19 @@
+grammar_split
+scenario grammar-split
+models install japanese_grammar --apply -> 0
+grammar revamp --note-id 1798783454749 -> 4
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --issues-only -> 0
+plans split-grammar f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --request /tmp/lab-desk-ea4db2a2/split.json -> 4
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --issues-only -> 0
+plans resolve-history f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --item 1bd0eb9f-8b53-463c-b154-4c07362c411d --map 0=recognition --actor desktop-scenario -> 4
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --issues-only -> 0
+plans resolve f35f345c-a69d-4aa8-8a36-cdaedb7106e5 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-ea4db2a2/decision-9dd3753f-f52e-402b-87a1-3ba7bbb8174b.json -> 4
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --issues-only -> 0
+plans resolve f35f345c-a69d-4aa8-8a36-cdaedb7106e5 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/lab-desk-ea4db2a2/decision-92c6205b-f70f-4161-9895-9205994a965a.json -> 0
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --issues-only -> 0
+plans show f35f345c-a69d-4aa8-8a36-cdaedb7106e5 -> 0
+plans bind f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --digest lab-jcs-v1:plan:95dc1d2fa08c853e1fb0fe65d03fc582cc20b69fee6aa93e2f5e832c96c2b1d1 -> 0
+plans validate f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --revision 6 -> 0
+plans approve f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --revision 6 --digest lab-jcs-v1:plan:9d6e0e1764bdee90d9bb642a744d3e1cf2fa27ecff3be274afbf47ba72d9e476 --actor desktop-scenario -> 0
+apply f35f345c-a69d-4aa8-8a36-cdaedb7106e5 --revision 6 --split-group 72a6aaa1-9e75-44da-b177-8a387747e2ce --accept-schema-change --apply -> 0
+jobs rollback 1d6a7d03-0662-4741-ab46-fa5919f4980c --accept-schema-change --delete-unstudied-created --apply -> 0

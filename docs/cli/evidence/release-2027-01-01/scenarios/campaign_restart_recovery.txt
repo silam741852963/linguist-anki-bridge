@@ -1,0 +1,87 @@
+campaign_restart_recovery
+scenario campaign
+models install japanese_vocab --apply -> 0
+campaign create --spec /tmp/lab-desk-81856054/campaign-spec.json -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+plans show c9995caa-6ff4-4db2-8aa1-3325f29f5537 -> 0
+plans edit c9995caa-6ff4-4db2-8aa1-3325f29f5537 --base-revision 2 --patch /tmp/lab-desk-81856054/patch-250a6e45-8de6-4b44-8cf7-620b49016795.json --save-draft -> 4
+plans show b2552733-19eb-4618-abee-e704321e077d -> 0
+plans edit b2552733-19eb-4618-abee-e704321e077d --base-revision 2 --patch /tmp/lab-desk-81856054/patch-3d90a88f-6593-40b6-ae7b-39cca3200111.json --save-draft -> 4
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign approve 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 1 --actor scenario-agent -> 0
+campaign approve 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 2 --actor scenario-agent -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 5
+tick -> "CAMPAIGN_PILOT_REVIEW"
+campaign resume 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --by-user -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+anki down -> {"campaign":"4d2b72a0-6f4c-4fd3-9e95-9fd538903283","pruned":[],"steps":[],"stopped":"idle","waiting":{"2":"ANKI_DEPENDENCY_UNAVAILABLE","4":"batch 4: waiting before reading failed notes again"}}
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+plans show d591991d-767a-4384-9fd6-111f51e4c0b1 -> 0
+plans edit d591991d-767a-4384-9fd6-111f51e4c0b1 --base-revision 2 --patch /tmp/lab-desk-81856054/patch-8d9f3b40-ab15-4e7d-85da-310244bcc97b.json --save-draft -> 4
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign approve 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 3 --actor scenario-agent -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign item 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 4 1798782880198 --settled -> 0
+plans show 5db86312-905a-406d-853f-5e73fdcfc10c -> 0
+plans edit 5db86312-905a-406d-853f-5e73fdcfc10c --base-revision 3 --patch /tmp/lab-desk-81856054/patch-5ef607d5-c2ab-4ca6-a336-fbee8f9ab27f.json --save-draft -> 4
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign approve 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 4 --actor scenario-agent -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign run 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 --max-seconds 600 -> 0
+tick -> "idle"
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+campaign status 4d2b72a0-6f4c-4fd3-9e95-9fd538903283 -> 0
+notes restore-merged 1798782880123 --apply -> 0

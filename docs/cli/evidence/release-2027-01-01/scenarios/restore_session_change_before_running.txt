@@ -1,0 +1,18 @@
+restore_session_change_before_running
+scenario restore_session_change_before_running
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798783975474 -> 4
+plans show 54018925-b452-48e0-9a6c-e6e1e5c9d599 --issues-only -> 0
+plans show 54018925-b452-48e0-9a6c-e6e1e5c9d599 -> 0
+plans edit 54018925-b452-48e0-9a6c-e6e1e5c9d599 --base-revision 1 --patch /tmp/lab-desk-50cb4697/review.patch.json --save-draft -> 4
+plans resolve-history 54018925-b452-48e0-9a6c-e6e1e5c9d599 --item f34ef84c-3ad1-49ef-9d5a-ad94dca152e8 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 54018925-b452-48e0-9a6c-e6e1e5c9d599 --digest lab-jcs-v1:plan:cf05e9fb9ec6bba32f23e4aa912f624f89ddc22972a329f4b325d690a3ca901b -> 0
+plans validate 54018925-b452-48e0-9a6c-e6e1e5c9d599 --revision 4 -> 0
+plans approve 54018925-b452-48e0-9a6c-e6e1e5c9d599 --revision 4 --digest lab-jcs-v1:plan:987eb857a87e6bf21c909b2f9185cfd9bff055921369a4832592cb105e808320 --actor desktop-scenario -> 0
+apply 54018925-b452-48e0-9a6c-e6e1e5c9d599 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 -> 0
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 --decision /tmp/lab-desk-50cb4697/decision-ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4.json --apply -> 4
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 --apply -> 6
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 --rebind --apply -> 4
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 -> 0
+snapshots restore ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4 --decision /tmp/lab-desk-50cb4697/decision-ce7b7cd8-1a0e-406a-90bd-09ae1cccc6c4.json --apply -> 0

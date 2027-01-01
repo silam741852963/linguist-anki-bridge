@@ -1,0 +1,44 @@
+native_faults
+scenario native-faults
+models install japanese_vocab --apply -> 0
+vocab add --expression 遅い --meaning meaning --sense-key slow --target-language ja --tag release -> 0
+plans bind 14806878-c95a-4f57-b0ad-5975b58c7daf --digest lab-jcs-v1:plan:6530ea1695d4db591f45916fde686b349d2aa962b999570ce29b8f35d2ea417c -> 0
+plans validate 14806878-c95a-4f57-b0ad-5975b58c7daf --revision 2 -> 0
+plans approve 14806878-c95a-4f57-b0ad-5975b58c7daf --revision 2 --digest lab-jcs-v1:plan:c04a5b878658c9b372026064324c0db2681473c980d37b9598c531d48b7c21e1 --actor desktop-scenario -> 0
+apply 14806878-c95a-4f57-b0ad-5975b58c7daf --revision 2 --apply -> 4
+recover reconcile a44527b1-c7c4-4a96-b3f7-3d2085c515bf --apply -> 0
+timeout: reconcile adopted the delayed verified effect
+vocab add --expression 壊れる --meaning meaning --sense-key crash --target-language ja --tag release -> 0
+plans bind 96d491d1-7ea0-4c1a-b846-f85db4b12d36 --digest lab-jcs-v1:plan:64120f01f3fddab1e9ac67c560bb556f572cabd1ae804c0792c6538722f7022f -> 0
+plans validate 96d491d1-7ea0-4c1a-b846-f85db4b12d36 --revision 2 -> 0
+plans approve 96d491d1-7ea0-4c1a-b846-f85db4b12d36 --revision 2 --digest lab-jcs-v1:plan:79d04a1dc12759a2c350bf4141c439ac5698f8a1724fb61f466aef706f973846 --actor desktop-scenario -> 0
+apply 96d491d1-7ea0-4c1a-b846-f85db4b12d36 --revision 2 --apply -> 4
+recover reconcile b919a155-2129-4745-ba27-8b046bc5efbb --apply -> 6
+recover reconcile b919a155-2129-4745-ba27-8b046bc5efbb --rebind --apply -> 0
+crash after effect: rebind + reconcile adopted one note
+duplicate UUID: stored receipt returned, replay conflict refused
+vocab add --expression 満杯 --meaning meaning --sense-key full --target-language ja --tag release -> 0
+plans bind 3c333cde-ab08-4f39-a4e8-458f6fab74a8 --digest lab-jcs-v1:plan:3a05e3996d872b14d3c83207d741b4e3bdaca2126c73c5f10d36cb0b8d530987 -> 0
+plans validate 3c333cde-ab08-4f39-a4e8-458f6fab74a8 --revision 2 -> 0
+plans approve 3c333cde-ab08-4f39-a4e8-458f6fab74a8 --revision 2 --digest lab-jcs-v1:plan:9e57cbad45453eefcc9c3e8c626b784086ff7131ba3c279fed876f4292e3be64 --actor desktop-scenario -> 0
+apply 3c333cde-ab08-4f39-a4e8-458f6fab74a8 --revision 2 --apply -> 4
+recover reconcile e17d4317-be36-4332-983e-894bd69f4679 --apply -> 0
+apply 3c333cde-ab08-4f39-a4e8-458f6fab74a8 --revision 2 --apply -> 0
+disk full: failed before write, then a new attempt committed
+vocab add --expression 変わる --meaning meaning --sense-key change --target-language ja --tag release -> 0
+plans bind c8067726-2ca9-4a99-90b6-e79ac5d7a8fc --digest lab-jcs-v1:plan:658fd9fa42a472f09cce42ab5d94955111dc383ca40027b0dad9ff0f8c24934e -> 0
+plans validate c8067726-2ca9-4a99-90b6-e79ac5d7a8fc --revision 2 -> 0
+plans approve c8067726-2ca9-4a99-90b6-e79ac5d7a8fc --revision 2 --digest lab-jcs-v1:plan:4b6427a608400db57753fb583551b6a80f474c4e4091120e1f2f0b78eb13433f --actor desktop-scenario -> 0
+apply c8067726-2ca9-4a99-90b6-e79ac5d7a8fc --revision 2 --apply -> 4
+recover reconcile d8903f63-013a-47d7-846c-715ca25a5f59 --apply -> 6
+recover reconcile d8903f63-013a-47d7-846c-715ca25a5f59 --rebind --apply -> 0
+apply c8067726-2ca9-4a99-90b6-e79ac5d7a8fc --revision 2 --apply -> 0
+session change: refused before write, rebind + reconcile, retry committed
+vocab add --expression 消す --meaning meaning --sense-key erase --target-language ja --tag release -> 0
+plans bind cf5c75e6-ffcb-4b88-995f-34e40edaaf91 --digest lab-jcs-v1:plan:9219940c5c64b49db963b525fe6e04fd8625190580db0d08562b7b976637b1bd -> 0
+plans validate cf5c75e6-ffcb-4b88-995f-34e40edaaf91 --revision 2 -> 0
+plans approve cf5c75e6-ffcb-4b88-995f-34e40edaaf91 --revision 2 --digest lab-jcs-v1:plan:e63b0fbb776fed2d17d76281ef29af72660856ca92274912bc1c821021434408 --actor desktop-scenario -> 0
+apply cf5c75e6-ffcb-4b88-995f-34e40edaaf91 --revision 2 --apply -> 4
+recover reconcile 766ae365-b781-4c14-8185-e8de6097776f --rebind --apply -> 4
+apply cf5c75e6-ffcb-4b88-995f-34e40edaaf91 --revision 2 --apply -> 2
+removed marker: absence unproven, stays in recovery, no second note

@@ -1,0 +1,14 @@
+vocab_revamp
+scenario vocab_revamp
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798784308848 -> 4
+plans show 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --issues-only -> 0
+plans show 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 -> 0
+plans edit 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --base-revision 1 --patch /tmp/lab-desk-e0bb0d29/review.patch.json --save-draft -> 4
+plans resolve-history 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --item 621d027c-ade6-44a8-8c8c-246e6cc11f50 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --digest lab-jcs-v1:plan:61b0d617239d40822198a0d783741f2998afb81f40a6551bff35af4a25621771 -> 0
+plans validate 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --revision 4 -> 0
+plans approve 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --revision 4 --digest lab-jcs-v1:plan:6d8b3ba5c5929a9a20e1cca66900ffc7c86ec41cfe507bf22f12aa02555dc1dd --actor desktop-scenario -> 0
+apply 41c29f61-4edb-4e3a-8a0a-d88ab0a296f4 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore c79778cf-774e-4eba-91c8-4fac89de9761 -> 0
+snapshots restore c79778cf-774e-4eba-91c8-4fac89de9761 --decision /tmp/lab-desk-e0bb0d29/decision-c79778cf-774e-4eba-91c8-4fac89de9761.json --apply -> 0
