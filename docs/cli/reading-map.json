@@ -46,7 +46,7 @@
       "path": "implementation/wp-03.md",
       "heading": "## WP-03 \u2014 native bridge and safety gate",
       "title": "WP-03 \u2014 native bridge and safety gate",
-      "words": 323,
+      "words": 343,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -240,7 +240,7 @@
       "path": "implementation/wp-17.md",
       "heading": "## WP-17 \u2014 native write transport and real-Anki release evidence",
       "title": "WP-17 \u2014 native write transport and real-Anki release evidence",
-      "words": 1948,
+      "words": 2059,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -250,7 +250,7 @@
       "path": "implementation/wp-18.md",
       "heading": "## WP-18 \u2014 review paths for rich Picture Words sources",
       "title": "WP-18 \u2014 review paths for rich Picture Words sources",
-      "words": 210,
+      "words": 250,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -260,7 +260,7 @@
       "path": "implementation/wp-19.md",
       "heading": "## WP-19 \u2014 vocabulary card redesign (Linguist Vocabulary v3) and certified generation",
       "title": "WP-19 \u2014 vocabulary card redesign (Linguist Vocabulary v3) and certified generation",
-      "words": 1739,
+      "words": 1879,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -270,7 +270,7 @@
       "path": "implementation/wp-20.md",
       "heading": "## WP-20 \u2014 revamp the blue- and purple-flagged cards for the user's review",
       "title": "WP-20 \u2014 revamp the blue- and purple-flagged cards for the user's review",
-      "words": 3779,
+      "words": 3843,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -280,7 +280,7 @@
       "path": "implementation/wp-21.md",
       "heading": "## WP-21 \u2014 batch processing (prepare \u2192 review \u2192 apply jobs)",
       "title": "WP-21 \u2014 batch processing (prepare \u2192 review \u2192 apply jobs)",
-      "words": 2712,
+      "words": 2841,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -290,7 +290,7 @@
       "path": "implementation/wp-22.md",
       "heading": "## WP-22 \u2014 grammar add and revamp, end to end on the user's data",
       "title": "WP-22 \u2014 grammar add and revamp, end to end on the user's data",
-      "words": 2215,
+      "words": 2307,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -300,7 +300,7 @@
       "path": "implementation/wp-23.md",
       "heading": "## WP-23 \u2014 grammar v4 card and split units that keep the source's schedule",
       "title": "WP-23 \u2014 grammar v4 card and split units that keep the source's schedule",
-      "words": 1779,
+      "words": 1823,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -310,7 +310,7 @@
       "path": "implementation/wp-24.md",
       "heading": "## WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
       "title": "WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
-      "words": 5633,
+      "words": 5762,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -322,7 +322,7 @@
       "path": "implementation/wp-25.md",
       "heading": "## WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
       "title": "WP-25 \u2014 word harvester: unknown words met in the deck's own examples",
-      "words": 2866,
+      "words": 2960,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -334,7 +334,7 @@
       "path": "implementation/wp-26.md",
       "heading": "## WP-26 \u2014 offline writing drills: tap, arrange and type, graded on the phone without an LLM",
       "title": "WP-26 \u2014 offline writing drills: tap, arrange and type, graded on the phone without an LLM",
-      "words": 2074,
+      "words": 2096,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -344,7 +344,7 @@
       "path": "implementation/wp-27.md",
       "heading": "## WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
       "title": "WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
-      "words": 4885,
+      "words": 5055,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -356,7 +356,7 @@
       "path": "implementation/wp-28.md",
       "heading": "## WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
       "title": "WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
-      "words": 2040,
+      "words": 2108,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -571,7 +571,7 @@
       "path": "operations/campaign.md",
       "heading": "## OP-81 \u2014 `notes restore-merged NOTE [--apply]`",
       "title": "OP-81 \u2014 `notes restore-merged NOTE [--apply]`",
-      "words": 59,
+      "words": 81,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -960,7 +960,7 @@
       "path": "operations/history.md",
       "heading": "## OP-50 \u2014 `snapshots restore SNAPSHOT`",
       "title": "OP-50 \u2014 `snapshots restore SNAPSHOT`",
-      "words": 71,
+      "words": 165,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md",
@@ -974,7 +974,7 @@
       "path": "operations/history.md",
       "heading": "## OP-51 \u2014 `snapshots export SNAPSHOT`",
       "title": "OP-51 \u2014 `snapshots export SNAPSHOT`",
-      "words": 113,
+      "words": 125,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
@@ -1058,7 +1058,7 @@
       "path": "operations/jobs.md",
       "heading": "## OP-39 \u2014 `jobs run JOB`",
       "title": "OP-39 \u2014 `jobs run JOB`",
-      "words": 1063,
+      "words": 1067,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md",
@@ -1426,7 +1426,7 @@
       "path": "pipelines/validation.md",
       "heading": "## ALG-VALIDATE \u2014 readiness",
       "title": "ALG-VALIDATE \u2014 readiness",
-      "words": 373,
+      "words": 369,
       "requires": [
         "contracts/invariants.md"
       ]
@@ -1538,7 +1538,7 @@
       "path": "recovery/reconcile.md",
       "heading": "## ALG-RECONCILE \u2014 unknown outcome/restart",
       "title": "ALG-RECONCILE \u2014 unknown outcome/restart",
-      "words": 277,
+      "words": 361,
       "requires": [
         "contracts/invariants.md",
         "recovery/README.md",
@@ -1550,7 +1550,7 @@
       "path": "recovery/restore.md",
       "heading": "## ALG-RESTORE \u2014 selective recovery",
       "title": "ALG-RESTORE \u2014 selective recovery",
-      "words": 258,
+      "words": 432,
       "requires": [
         "contracts/invariants.md",
         "recovery/README.md",

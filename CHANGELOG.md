@@ -19,6 +19,12 @@
   - `cache status` and `cache prune` cover the OCR cache (`ocr`).
   - Add-on: staged media is removed after a verified `store_media`, and leftovers are cleared at startup; add-on ZIP entries get a content-derived timestamp, so a same-size change is a new file.
   - The Arch package recipe follows the crate version.
+- Known limits round 3 (high risk, designs approved by the user; restore never sends under an old approval):
+  - Restore from a closed Anki session is settled without sending (`RESTORE_SESSION_CLOSED`); a later write needs a fresh preview, decision and checkpoint.
+  - `snapshots restore SNAPSHOT --rebind --apply` settles a restore after a collection replacement; it refuses on an identity mismatch (`RESTORE_IDENTITY_MISMATCH`), when nothing is unresolved (`RESTORE_REBIND_NOTHING`) or when the session did not change (`RESTORE_REBIND_NOT_NEEDED`). A changed session without `--rebind` gives `RESTORE_SESSION_CHANGED`.
+  - A restored note can be restored again, except when a later apply owns it or the last restore receipt does not match.
+  - `resume-binding-decision` accepts a restore-decision digest (`lab-restore-decision-v1`), so retag restores resume after a session rebind.
+  - Merged duplicates (wp-24 #9) accepted: a read-only scan of all 14 merge records found no FSRS memory state to lose; OP-81 now lists what a merge restore does not bring back.
 - Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
 
 ## 0.4.0 — 2026-12-31
