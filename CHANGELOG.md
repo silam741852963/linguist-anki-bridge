@@ -25,6 +25,7 @@
   - A restored note can be restored again, except when a later apply owns it or the last restore receipt does not match.
   - `resume-binding-decision` accepts a restore-decision digest (`lab-restore-decision-v1`), so retag restores resume after a session rebind.
   - Merged duplicates (wp-24 #9) accepted: a read-only scan of all 14 merge records found no FSRS memory state to lose; OP-81 now lists what a merge restore does not bring back.
+- Release check 2027-01-01: all 14 gates pass for the first time (EV-02 settings proofs, EV-11 local model at least 95%); every known limit of the 360 is now Resolved, Accepted or Obsolete.
 - Known limits: every WP doc's "Known limits" item is marked Resolved, Obsolete or Accepted with its evidence, or left open (167 open of 360).
 
 ## 0.4.0 — 2026-12-31
