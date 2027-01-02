@@ -27,6 +27,6 @@ Later packages, each with its completion audit and known limits:
 
 ## Evidence
 
-- [Release check 2027-01-01 (0.5.0)](https://github.com/silam741852963/linguist-anki-bridge/blob/cli-dev/docs/cli/evidence/release-2027-01-01-v0.5.0/README.md): all 14 gates pass, including EV-02 (every setting has a non-default behaviour test) and EV-11 (local model schema compliance 98.2%). The gate registry is [`resources/release-gates.json`](../../../resources/release-gates.json), embedded in the binary and reported by `doctor`.
+- [Release check 2027-01-02 (0.5.1)](https://github.com/silam741852963/linguist-anki-bridge/blob/cli-dev/docs/cli/evidence/release-2027-01-02-v0.5.1/README.md): all 14 gates pass, including EV-02 (every setting has a non-default behaviour test) and EV-11 (local model schema compliance 100%). The gate registry is [`resources/release-gates.json`](../../../resources/release-gates.json), embedded in the binary and reported by `doctor`.
 - [Implementation pass review](https://github.com/silam741852963/linguist-anki-bridge/blob/cli-dev/docs/cli/review/implementation-pass-2026-10-06.md): review issues RI-01–RI-08 and what is proven against real Anki.
 - [Invariant ownership](invariant-test-ownership.md), [operation coverage](op-coverage.md), [traceability](https://github.com/silam741852963/linguist-anki-bridge/blob/cli-dev/docs/cli/review/traceability.md), [setting coverage](../configuration/setting-coverage.md).
