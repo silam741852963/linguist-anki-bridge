@@ -6,6 +6,9 @@ A headless command-line tool that prepares, reviews and applies Anki vocabulary 
 - **Read Anki** through AnkiConnect: decks, models, notes, cards and media, profile-pinned.
 - **Write Anki** through the companion add-on: apply, split groups, restore, job rollback, reconcile, checkpoints and model installation run under a collection-writer lease after a verified native checkpoint. Without a verified companion every write stops with `CAPABILITY_UNAVAILABLE` before touching Anki.
 - **Recover.** Every uncertain native outcome is journaled and resolved by `recover reconcile`; nothing is re-sent blindly.
+- **Revamp a whole collection.** `campaign create|run|status|approve|…` freezes the selected notes into batches and takes each through prepare, review, approval, apply and verification, surviving restarts and Anki crashes. Card IDs and review history are kept, and duplicate notes are merged. A campaign revamped a real 18,957-note collection.
+- **Drafting.** Drafts come from Codex or Claude Code (each capped at a share of its usage window), with a local Ollama model as fallback.
+- **Card profiles, words and drills.** Part-of-speech colours and tags, a three-level domain taxonomy (`plans classify`, `notes retag`), a harvester of words the deck's own examples use but that have no card yet (`harvest …`), and keigo drills answered by tap-building the sentence (`Linguist Drill v1`).
 
 ## Branches
 
@@ -22,7 +25,7 @@ Download from the [releases page](https://github.com/silam741852963/linguist-ank
 1. `linguist-anki-bridge-VERSION-x86_64-unknown-linux-gnu.tar.gz` — verify it with `SHA256SUMS`, then copy the binary onto your `PATH`. It needs neither Qt nor Python.
 2. `linguist-bridge-COMPANION.ankiaddon` — install in Anki (Tools > Add-ons > Install from file) next to AnkiConnect, and set an AnkiConnect API key. The companion is pinned to Anki 25.09.2; on any other build it registers nothing and writes stay unavailable.
 
-Optional: Ollama (default model `gemma4:12b`) for generation, Tesseract with `jpn`/`vie` data for OCR. An Arch recipe is in [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
+Optional: the Codex CLI or Claude Code for drafting (`llm.provider`, `llm.fallback`), Ollama (default model `gemma4:12b`) for local generation, and Tesseract with `jpn`/`eng`/`vie` data for OCR. An Arch recipe is in [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
 
 ```sh
 linguist-anki-bridge config init
@@ -30,7 +33,7 @@ linguist-anki-bridge doctor --local
 linguist-anki-bridge doctor --bridge
 ```
 
-[Command examples for 0.5.1](docs/cli/examples/commands-v0.5.1.md) list what works; every command and flag there is checked against the binary by the test suite. [Implementation status](docs/cli/implementation/status.md) states what is implemented and links each package's known limits.
+[Command examples for 0.5.1](docs/cli/examples/commands-v0.5.1.md) list what works; every command and flag there is checked against the binary by the test suite. [Implementation status](docs/cli/implementation/status.md) states what is implemented and links each package's known limits. Since 0.5.0 every release passes all 14 release gates.
 
 ## Documentation
 

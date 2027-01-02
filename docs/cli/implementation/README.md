@@ -1,6 +1,6 @@
 # Implementation work packages
 
-Status: finalized implementation sequence; evidence gates remain not run. No package is complete merely because these documents exist. Follow [handbook](../README.md), [operations](../operations/README.md) and referenced algorithms. Preserve unrelated working-tree changes. Do not implement against the user's live collection as a test target.
+Status: finalized implementation sequence; WP-01–WP-25, WP-27 and WP-28 are implemented, WP-26 is planned, and since 0.5.0 the release check passes all 14 evidence gates. No package is complete merely because these documents exist. Follow [handbook](../README.md), [operations](../operations/README.md) and referenced algorithms. Preserve unrelated working-tree changes. Do not implement against the user's live collection as a test target.
 
 Path rule: unprefixed `crates/`, `contracts/`, `scripts/` and workspace paths in packages mean the repository-root implementation on `main`. `legacy/` paths name the archived code, now at the root of the `legacy` branch. Packages written before 2026-10-11 cite `docs/cli/evidence`, `review`, `decisions` and `reference`; those moved to the `cli-dev` branch. `cli-dev:scripts/release-check.py` and `cli-dev:scripts/traceability.py` run from a `cli-dev` worktree against a `main` checkout passed with `--source` (see the `cli-dev` README). The root Cargo workspace now contains the new CLI and core library; see [implementation status](status.md).
 
@@ -33,6 +33,12 @@ Implement pure domain algorithms and fake ports first, local commands second, re
 | WP-15 | Packaging, UX and four-workflow release checks | WP-01–WP-14 | Every operation |
 | WP-16 | Independent safety/documentation audit | WP-15 | Every operation/settings/invariant |
 | WP-17 | Native write transport and real-Anki release evidence | WP-03, WP-10–WP-16 | OP-17, OP-34, OP-44, OP-50, OP-52, OP-60 write paths |
+| WP-18–WP-23 | Native history, flagged-card revamp, vocabulary split, apply jobs, Linguist Grammar v3 and v4 | WP-17 | See each package |
+| WP-24 | Collection revamp campaigns | WP-21–WP-23 | OP-62–OP-86 |
+| WP-25 | Word harvester | WP-24 | OP-90–OP-97 |
+| WP-26 | Offline writing drills (planned) | WP-28 | — |
+| WP-27 | Card profiles and domain taxonomy | WP-24 | OP-87–OP-89 |
+| WP-28 | Keigo drill cards (`Linguist Drill v1`) | WP-24 | `plans convert-drill`, `models install japanese_drill` |
 
 Ranges above are ownership summaries; OP-51 export can ship before restore. WP-03 implements/verifies the selected bridge while CLI/state work advances. WP-14 resource installation core is needed by WP-06; WP-14 finishes migration/pruning rather than creating a circular dependency. WP-16 means a separate review pass, not mandated sub-agent delegation.
 
@@ -70,3 +76,10 @@ Ranges above are ownership summaries; OP-51 export can ship before restore. WP-0
 - [WP-15 — release/UX](wp-15.md)
 - [WP-16 — final review and traceability](wp-16.md)
 - [WP-17 — native write transport and real-Anki evidence](wp-17.md)
+- [WP-18](wp-18.md), [WP-19](wp-19.md), [WP-20](wp-20.md), [WP-21](wp-21.md), [WP-22](wp-22.md), [WP-23](wp-23.md)
+- [WP-24 — collection revamp campaigns](wp-24.md)
+- [WP-25 — word harvester](wp-25.md)
+- [WP-26 — offline writing drills (planned)](wp-26.md)
+- [WP-27 — card profiles](wp-27.md) and its [domain taxonomy](wp-27-domains.md)
+- [WP-28 — keigo drill cards](wp-28.md)
+- [Finishing the revamp](revamp-finish.md)

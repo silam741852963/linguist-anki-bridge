@@ -319,11 +319,12 @@ live note again and keeps every mapped card's ID, scheduling and history.
 
 ## OP-89 — `plans classify PLAN`
 
-Inputs: plan ID, `--base-revision N --digest DIGEST` (the latest revision), optional `--batch N` (notes per call, default 25, at most 50), `--limit N` and `--run`.
+Inputs: plan ID, `--base-revision N --digest DIGEST` (the latest revision), optional `--batch N` (notes per call, default 25, at most 50), `--limit N`, `--from-revision N` and `--run`.
 
 Effects: Without `--run`, a local preview. With `--run`, agent calls and one new local revision; no collection write.
 
 1. Require the exact latest base and digest (`CLASSIFY_BASE_CONFLICT`), `llm.enabled` and an agent provider in `llm.provider` or `llm.fallback` (`CLASSIFY_NO_AGENT`; the local engine is not used).
+   With `--from-revision N`, the content classified is revision N's, an earlier revision of the same plan that has an approval, for a plan whose later revisions must not be approved; the child is still published after the latest. An N that is not earlier fails `CLASSIFY_FROM_REVISION_INVALID`, one without an approval `CLASSIFY_FROM_NOT_APPROVED`.
 2. Take the documents with no judged profile (WP-27 drafts made before the enrichment call asked for one), in plan order, up to `--limit`.
 3. Send them in batches: each call carries the classify prompt with the `domains-v1` leaf list and functions, and per note a compact form (vocabulary: expression, reading, selected sense with its labels, class and other classes, domain hints, first example; grammar: pattern, first line of meaning and formation, first example). The reply schema asks for one profile per note: domain, up to two secondary paths, grammar functions and register, vocabulary connotation and transitivity partner.
 4. Check each profile as an enrichment profile is checked: a primary path that is not a leaf drops the note's profile; unknown secondary paths, functions, registers and connotations are dropped; a partner is kept only when `partner_problem` finds none. A reply that does not parse is kept in `rejected-<provider>.jsonl` and ends the run.

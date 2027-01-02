@@ -310,7 +310,7 @@
       "path": "implementation/wp-24.md",
       "heading": "## WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
       "title": "WP-24 \u2014 unattended collection revamp campaign, monitored by an agent",
-      "words": 5762,
+      "words": 5780,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -344,7 +344,7 @@
       "path": "implementation/wp-27.md",
       "heading": "## WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
       "title": "WP-27 \u2014 card profiles: part-of-speech colours, normalized tags and a three-level domain taxonomy",
-      "words": 5055,
+      "words": 5054,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md",
@@ -356,7 +356,7 @@
       "path": "implementation/wp-28.md",
       "heading": "## WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
       "title": "WP-28 \u2014 keigo drill cards as text: tap-build on the phone, converted in place",
-      "words": 2108,
+      "words": 2136,
       "requires": [
         "contracts/invariants.md",
         "implementation/README.md"
@@ -1330,7 +1330,7 @@
       "path": "operations/plans.md",
       "heading": "## OP-89 \u2014 `plans classify PLAN`",
       "title": "OP-89 \u2014 `plans classify PLAN`",
-      "words": 355,
+      "words": 408,
       "requires": [
         "contracts/invariants.md",
         "operations/README.md"
