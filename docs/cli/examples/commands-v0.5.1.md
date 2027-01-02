@@ -1,6 +1,6 @@
-# Command examples for linguist-anki-bridge 0.5.0
+# Command examples for linguist-anki-bridge 0.5.1
 
-These examples match release 0.5.0 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.5.0 does.
+These examples match release 0.5.1 (see the release check on the `cli-dev` branch). Every command path and flag below is checked against the built binary by `crates/linguist-cli/tests/release_ux.rs`. Replace uppercase placeholders with values printed by an earlier command. [Workflow examples](workflows.md) describe the target design. This page lists only what 0.5.1 does.
 
 ## Setup and diagnostics
 

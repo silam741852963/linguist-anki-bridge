@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 — 2027-01-02
+
 - `plans split-vocab`: a note already revamped carries its old stroke GIFs as source files with the digest of the generated stroke media; the split dropped their format and OCR evidence with the generated strokes, so their review stuck on `SOURCE_MEDIA_EVIDENCE_MISSING` (内面, 門). Evidence of a digest another kept file still uses stays.
 - `plans classify --from-revision N` classifies an earlier approved revision's content instead of the latest's and publishes it after the latest, for a plan whose later revisions must not be approved; `notes retag` then writes only the profile. An unapproved or not-earlier revision is refused (`CLASSIFY_FROM_NOT_APPROVED`, `CLASSIFY_FROM_REVISION_INVALID`).
 
