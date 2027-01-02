@@ -1,0 +1,15 @@
+retag_crash_rebind
+scenario retag_crash_rebind
+models install japanese_vocab --apply -> 0
+vocab add --expression 戻る --meaning meaning --sense-key return --target-language ja --tag release -> 0
+plans bind c25906a2-5278-4c43-b6f8-eea7d711e494 --digest lab-jcs-v1:plan:bd49ab395d7a3a3c97c9b75a6b253e6b036405f7ce7959bbb8e5c3631afdc0bc -> 0
+plans validate c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 -> 0
+plans approve c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 --digest lab-jcs-v1:plan:8a7ac678625166ce4a95c411198bd03784fd88d3fd8125dffc8c0bfb8642366e --actor desktop-scenario -> 0
+apply c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 --apply -> 0
+plans bind c25906a2-5278-4c43-b6f8-eea7d711e494 --digest lab-jcs-v1:plan:8ca28369df62be52ad87a959366d7f2b8b313456d61c7334069b2b52ac8b1053 -> 0
+plans validate c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 3 -> 0
+plans approve c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 3 --digest lab-jcs-v1:plan:8ca28369df62be52ad87a959366d7f2b8b313456d61c7334069b2b52ac8b1053 --actor desktop-scenario -> 0
+notes retag 1798855981886 --apply -> 4
+recover inspect --pending -> 0
+recover reconcile fb93faea-0733-4eaa-b804-d9a768019070 --apply -> 6
+recover reconcile fb93faea-0733-4eaa-b804-d9a768019070 --rebind --apply -> 0

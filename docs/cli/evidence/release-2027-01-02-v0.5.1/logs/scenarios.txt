@@ -1,0 +1,465 @@
+$ cargo test --locked -p linguist-cli --test desktop_scenarios -- --ignored --test-threads 1 --nocapture
+exit 0
+
+
+running 16 tests
+test batch_vocab_revamp_apply_resume_rollback ... batch_vocab_revamp
+scenario batch_vocab_revamp
+models install japanese_vocab --apply -> 0
+jobs create --mode prepare --note-id 1798854599721 --note-id 1798854599831 --note-id 1798854599956 --note-id 1798854600082 -> 0
+jobs run 225a33bd-50b5-47c6-aca3-0fee6d97174d -> 4
+plans show 225a33bd-50b5-47c6-aca3-0fee6d97174d -> 0
+plans edit 225a33bd-50b5-47c6-aca3-0fee6d97174d --base-revision 1 --patch /tmp/<disposable>/batch.patch.json --save-draft -> 4
+plans resolve-batch 225a33bd-50b5-47c6-aca3-0fee6d97174d --template --actor desktop-scenario -> 0
+plans show 225a33bd-50b5-47c6-aca3-0fee6d97174d -> 0
+plans resolve-batch 225a33bd-50b5-47c6-aca3-0fee6d97174d --decisions /tmp/<disposable>/batch-c2750bae-61e0-4df0-ac8d-54b97e59d9cd.json -> 0
+resolve-batch: 6 decisions in 1 passes
+plans bind 225a33bd-50b5-47c6-aca3-0fee6d97174d --digest lab-jcs-v1:plan:5ea17e16eee7fa525fdfa9a8d7ebbebe7bbf1671a80b72b92cbdbcd46de9c2c5 -> 0
+plans validate 225a33bd-50b5-47c6-aca3-0fee6d97174d --revision 4 -> 0
+plans approve 225a33bd-50b5-47c6-aca3-0fee6d97174d --revision 4 --digest lab-jcs-v1:plan:5ec72391de31dde9ab331cc56e859ae16266978a58a1f962b47d42c0a7a76c8a --actor desktop-scenario -> 0
+jobs create --mode apply --plan 225a33bd-50b5-47c6-aca3-0fee6d97174d --revision 4 --digest lab-jcs-v1:plan:5ec72391de31dde9ab331cc56e859ae16266978a58a1f962b47d42c0a7a76c8a --create-checkpoint --accept-schema-change -> 0
+jobs run 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 --apply -> 7
+jobs resume 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 --apply -> 7
+resume before reconcile -> 7:  {"collection_writes_enabled":true,"request":{"acknowledgement":null,"control":{"digest":"lab-jcs-v1:apply-job-event:2b9485cbec731bdc39ae9fa74d0ea3cec6c48e0a0440635b848f849113b82fcc","event":{"job_id":"5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0","lease_generation":null,"parent_digest":"lab-jcs-v1:apply-job-event:ba872374aba740a9432276c5d18f06d99cfc806d86de8677d3c719c45dc8fde6","schema_version":1,"sequence":8,"stage":{"action":"resume","kind":"control"}}},"job_id":"5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0","status":{"control":"resume","control_sequence":8,"counts":{"committed":2,"needs_recovery":1,"pending":1},"event_count":8,"head_digest":"lab-jcs-v1:apply-job-event:2b9485cbec731bdc39ae9fa74d0ea3cec6c48e0a0440635b848f849113b82fcc","last_stop":"recovery_required","state":"needs_recovery","worker_stopped_confirmed":false},"worker_stopped_confirmed":false},"run":{"dispatched":[],"exit_code":7,"items_remaining":1,"job_id":"5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0","mode":"apply","next_commands":["linguist-anki-bridge recover reconcile 32022cd4-7dfe-4d94-b79c-a1b603086c54 --apply"],"reconciled":[{"attempt":1,"code":"SESSION_CHANGED","item_id":"7e9bbaa6-7ad8-423c-bffa-351528f3d0d9","next_command":"linguist-anki-bridge recover reconcile 32022cd4-7dfe-4d94-b79c-a1b603086c54 --apply","operation_id":"32022cd4-7dfe-4d94-b79c-a1b603086c54","outcome":"needs_recovery","receipt_digest":null,"retry":"reconcile","simulated":null}],"status":{"control":"resume","control_sequence":8,"counts":{"committed":2,"needs_recovery":1,"pending":1},"event_count":9,"head_digest":"lab-jcs-v1:apply-job-event:9f84354cfefee360197483fb01e33bdbaa466a908485d0e761478e08469de25c","last_stop":"recovery_required","state":"needs_recovery","worker_stopped_confirmed":false},"stop":"recovery_required","stop_code":"SESSION_CHANGED","writes_enabled":true},"schema_version":2}
+recover inspect --pending -> 0
+recover reconcile 32022cd4-7dfe-4d94-b79c-a1b603086c54 --rebind --apply -> 0
+reconcile 32022cd4-7dfe-4d94-b79c-a1b603086c54 -> "committed"
+jobs resume 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 --apply -> 5
+jobs create --mode apply --plan 225a33bd-50b5-47c6-aca3-0fee6d97174d --revision 4 --digest lab-jcs-v1:plan:5ec72391de31dde9ab331cc56e859ae16266978a58a1f962b47d42c0a7a76c8a --item-id 36a49679-4efb-4903-9078-9b48082646ed --accept-schema-change --create-checkpoint -> 0
+jobs run 701e830e-c673-4954-859b-7a9aa80f3911 --apply -> 0
+jobs audit 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 -> 0
+jobs audit 701e830e-c673-4954-859b-7a9aa80f3911 -> 0
+jobs rollback 701e830e-c673-4954-859b-7a9aa80f3911 --accept-schema-change --apply -> 0
+rollback 701e830e-c673-4954-859b-7a9aa80f3911 -> {"checkpoint_id":"35828a2a-0d04-4b62-955d-a007453d35bc","collection_writes_enabled":true,"group_id":"701e830e-c673-4954-859b-7a9aa80f3911","items":[{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"e3769b2e2349ee352b49f15c710dde508a38b35e9ebcc5ba7111456e54c76c61","history_digest":"66a76dea8facf37143d49c3241e8ef32ae487138b98108632ed4807be7efc82b","kept_card_ids":[1798854600082],"lineage_id":"83c82ad8-5ff1-4cc3-ad23-10919ff73264","note_id":1798854600082,"observed_state_digest":"12a3a3be0de3e28f4f6610ea83ed4a9bc38caedc826e487881b45fc5cfe20f80","removed_card_ids":[],"restore_operation":"25a8ad67-ba1c-4318-9bda-1804801e2831","restored_media":[],"schema_version":1,"session_epoch":"10ae5492-ad5c-47e4-9a07-b9dc3319cce5","target_operation":"40a491cd-db95-4d08-b704-56a144f1521d","target_snapshot":"ea74a944-35e1-4b36-9389-1e7b3d7c3fa5"},"restore_operation":"25a8ad67-ba1c-4318-9bda-1804801e2831","resumed":false,"snapshot_id":"ea74a944-35e1-4b36-9389-1e7b3d7c3fa5","state":"committed","target_operation":"40a491cd-db95-4d08-b704-56a144f1521d","target_state":"restored"}}],"mode":"rollback","schema_version":2}
+jobs rollback 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 --accept-schema-change --apply -> 0
+rollback 5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0 -> {"checkpoint_id":"627ed2b4-87ae-4778-b13c-be84c103fb9d","collection_writes_enabled":true,"group_id":"5adfbec8-3fe8-4c43-bbee-eb1e2cddc2c0","items":[{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"49ea553b1038dea31ed40a3dc6e9bd937ba937bc2427c13b73861eea7863edd7","history_digest":"5bcbcd9abf02512c05ced369f97e86df556dcc75c741eaf9fdd540617f77a463","kept_card_ids":[1798854599956],"lineage_id":"83c82ad8-5ff1-4cc3-ad23-10919ff73264","note_id":1798854599956,"observed_state_digest":"d121a82d43d35f8d22cd7c581166caf9a828a480fa2786fd2afc29ad30aca24f","removed_card_ids":[],"restore_operation":"42b70aca-6cd9-4298-ac2e-c542bb896950","restored_media":[],"schema_version":1,"session_epoch":"10ae5492-ad5c-47e4-9a07-b9dc3319cce5","target_operation":"32022cd4-7dfe-4d94-b79c-a1b603086c54","target_snapshot":"14851530-f332-42d5-86a4-88532951a17b"},"restore_operation":"42b70aca-6cd9-4298-ac2e-c542bb896950","resumed":false,"snapshot_id":"14851530-f332-42d5-86a4-88532951a17b","state":"committed","target_operation":"32022cd4-7dfe-4d94-b79c-a1b603086c54","target_state":"restored"}},{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"a3d2b9c30d650f9b94f75ac09270cee7405b3149876172c3121a692912bb4925","history_digest":"043c81d931e78c4fcf8c997215fd02b01ce85c6607ae890924412ab08e598b0c","kept_card_ids":[1798854599831],"lineage_id":"83c82ad8-5ff1-4cc3-ad23-10919ff73264","note_id":1798854599831,"observed_state_digest":"1076058067fe94bcf2138e83bd3019aa67959ae2e925e40792ba175bbe448faf","removed_card_ids":[],"restore_operation":"790a5d7b-4388-4fe2-bf82-5ebb56a2136f","restored_media":[],"schema_version":1,"session_epoch":"10ae5492-ad5c-47e4-9a07-b9dc3319cce5","target_operation":"6e496dd5-d3d4-4642-8675-71f0e058a820","target_snapshot":"5c62093a-e010-4be2-b084-678ed18f9fa5"},"restore_operation":"790a5d7b-4388-4fe2-bf82-5ebb56a2136f","resumed":false,"snapshot_id":"5c62093a-e010-4be2-b084-678ed18f9fa5","state":"committed","target_operation":"6e496dd5-d3d4-4642-8675-71f0e058a820","target_state":"restored"}},{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"c1f5e4dfca01fa584d6bd6cc3fc993e86cd69fe8dfb4a090556c80d6e9fbd7af","history_digest":"e84e04577525de2feb6277e4fff3e06ff317c0373e70ff2370ae0f6534fe23f4","kept_card_ids":[1798854599721],"lineage_id":"83c82ad8-5ff1-4cc3-ad23-10919ff73264","note_id":1798854599721,"observed_state_digest":"028c28c078f491ae7b44f2624bf366e351511302c98693c1305704864ee6f203","removed_card_ids":[],"restore_operation":"b21eaf7c-23d4-493a-971b-f830a701abe9","restored_media":[],"schema_version":1,"session_epoch":"10ae5492-ad5c-47e4-9a07-b9dc3319cce5","target_operation":"b5ad8d30-4fc9-47df-a304-cdd7efbc3930","target_snapshot":"99ca3e10-7650-4d77-8bae-499355e191bd"},"restore_operation":"b21eaf7c-23d4-493a-971b-f830a701abe9","resumed":false,"snapshot_id":"99ca3e10-7650-4d77-8bae-499355e191bd","state":"committed","target_operation":"b5ad8d30-4fc9-47df-a304-cdd7efbc3930","target_state":"restored"}}],"mode":"rollback","schema_version":2}
+
+ok
+test batched_note_read_matches_single_reads ... ok
+test campaign_restart_recovery ... campaign_restart_recovery
+scenario campaign
+models install japanese_vocab --apply -> 0
+campaign create --spec /tmp/<disposable>/campaign-spec.json -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+plans show df4dcd9b-ab61-4e03-a0d7-fe080c1249e4 -> 0
+plans edit df4dcd9b-ab61-4e03-a0d7-fe080c1249e4 --base-revision 2 --patch /tmp/<disposable>/patch-7dae8e27-ad23-49f4-b4e0-5772bc375b48.json --save-draft -> 4
+plans show 51fde415-f9a0-4e2f-890c-473c318be09d -> 0
+plans edit 51fde415-f9a0-4e2f-890c-473c318be09d --base-revision 2 --patch /tmp/<disposable>/patch-0f88f7a8-fe20-4bf2-af18-a9a5f8b62933.json --save-draft -> 4
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign approve ec86a675-704f-49e5-9e51-5d4140e4ecdd 1 --actor scenario-agent -> 0
+campaign approve ec86a675-704f-49e5-9e51-5d4140e4ecdd 2 --actor scenario-agent -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 5
+tick -> "CAMPAIGN_PILOT_REVIEW"
+campaign resume ec86a675-704f-49e5-9e51-5d4140e4ecdd --by-user -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+anki down -> {"campaign":"ec86a675-704f-49e5-9e51-5d4140e4ecdd","pruned":[],"steps":[],"stopped":"idle","waiting":{"2":"ANKI_DEPENDENCY_UNAVAILABLE","4":"batch 4: waiting before reading failed notes again"}}
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+plans show da390ad1-74b1-45ab-981f-c7ae15470fc2 -> 0
+plans edit da390ad1-74b1-45ab-981f-c7ae15470fc2 --base-revision 2 --patch /tmp/<disposable>/patch-8278dd75-660a-4646-a177-765897f6ce7a.json --save-draft -> 4
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign approve ec86a675-704f-49e5-9e51-5d4140e4ecdd 3 --actor scenario-agent -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign item ec86a675-704f-49e5-9e51-5d4140e4ecdd 4 1798854724056 --settled -> 0
+plans show 91399d1c-1976-4c87-8212-f2819e128208 -> 0
+plans edit 91399d1c-1976-4c87-8212-f2819e128208 --base-revision 3 --patch /tmp/<disposable>/patch-e6deddd8-0cf6-4e93-8bf6-69ece989a548.json --save-draft -> 4
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign approve ec86a675-704f-49e5-9e51-5d4140e4ecdd 4 --actor scenario-agent -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign run ec86a675-704f-49e5-9e51-5d4140e4ecdd --max-seconds 600 -> 0
+tick -> "idle"
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+campaign status ec86a675-704f-49e5-9e51-5d4140e4ecdd -> 0
+notes restore-merged 1798854723982 --apply -> 0
+
+ok
+test grammar_add_apply_study_restore_keeps_history ... grammar_add
+scenario grammar-add
+models install japanese_grammar --apply -> 0
+grammar add --document /tmp/<disposable>/grammar.json -> 0
+plans bind 9a4b1e6f-f0b6-4e5b-b9ff-d687c8a27984 --digest lab-jcs-v1:plan:157fa9c0566ba189c7f3ba418ac4fd387b1d8ca3cec2b926776867cc449c45e5 -> 0
+plans validate 9a4b1e6f-f0b6-4e5b-b9ff-d687c8a27984 --revision 2 -> 0
+plans approve 9a4b1e6f-f0b6-4e5b-b9ff-d687c8a27984 --revision 2 --digest lab-jcs-v1:plan:ae5b67ce78f386497ae8bbf48a79cc78b8ec2d3a70df42474161dfb8d1692696 --actor desktop-scenario -> 0
+apply 9a4b1e6f-f0b6-4e5b-b9ff-d687c8a27984 --revision 2 --apply -> 0
+snapshots restore 7c56d074-3898-4a0f-93c2-aba2853029ae -> 0
+snapshots restore 7c56d074-3898-4a0f-93c2-aba2853029ae --decision /tmp/<disposable>/decision-7c56d074-3898-4a0f-93c2-aba2853029ae.json --apply -> 2
+
+ok
+test grammar_revamp_multi_unit_split_apply_study_rollback ... grammar_split
+scenario grammar-split
+models install japanese_grammar --apply -> 0
+grammar revamp --note-id 1798855274657 -> 4
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 --issues-only -> 0
+plans split-grammar 06180fa0-0130-4f3f-ac73-072c0eab11b3 --request /tmp/<disposable>/split.json -> 4
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 --issues-only -> 0
+plans resolve-history 06180fa0-0130-4f3f-ac73-072c0eab11b3 --item 6cebae5c-b84e-4bf4-86ed-c455ca2a79a0 --map 0=recognition --actor desktop-scenario -> 4
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 --issues-only -> 0
+plans resolve 06180fa0-0130-4f3f-ac73-072c0eab11b3 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-0fad1961-7c40-4a89-818b-49eeedb860cf.json -> 4
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 --issues-only -> 0
+plans resolve 06180fa0-0130-4f3f-ac73-072c0eab11b3 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-7a7f9f34-384d-43c3-88ae-b05569639b41.json -> 0
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 --issues-only -> 0
+plans show 06180fa0-0130-4f3f-ac73-072c0eab11b3 -> 0
+plans bind 06180fa0-0130-4f3f-ac73-072c0eab11b3 --digest lab-jcs-v1:plan:f8adbadbe60371a28a472065166c633e97429b2b3e1fda6cbdcb39df282a2501 -> 0
+plans validate 06180fa0-0130-4f3f-ac73-072c0eab11b3 --revision 6 -> 0
+plans approve 06180fa0-0130-4f3f-ac73-072c0eab11b3 --revision 6 --digest lab-jcs-v1:plan:5d21b9be143a91214e0a64791e5ffcefba97244edf4df58302dfb59b2363629c --actor desktop-scenario -> 0
+apply 06180fa0-0130-4f3f-ac73-072c0eab11b3 --revision 6 --split-group d3a24497-f45c-45c8-b4e0-4af5bd9fc143 --accept-schema-change --apply -> 0
+jobs rollback 1cff430f-4c59-4cd0-816c-75f6f406f1f9 --accept-schema-change --delete-unstudied-created --apply -> 0
+
+ok
+test grammar_split_crash_resume ... grammar_split_crash
+scenario grammar-split-crash
+models install japanese_grammar --apply -> 0
+grammar revamp --note-id 1798855313607 -> 4
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b --issues-only -> 0
+plans split-grammar 3f08ab73-3899-48d0-99ee-62168c315e9b --request /tmp/<disposable>/split.json -> 4
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b --issues-only -> 0
+plans resolve-history 3f08ab73-3899-48d0-99ee-62168c315e9b --item 91d5a907-042b-4075-8b21-010a00201371 --map 0=recognition --actor desktop-scenario -> 4
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b --issues-only -> 0
+plans resolve 3f08ab73-3899-48d0-99ee-62168c315e9b GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-aee5b7e8-b742-48ee-9e13-88bb8ad5c911.json -> 4
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b --issues-only -> 0
+plans resolve 3f08ab73-3899-48d0-99ee-62168c315e9b GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-97bad7da-7fc2-4025-b5f2-d2e538221779.json -> 0
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b --issues-only -> 0
+plans show 3f08ab73-3899-48d0-99ee-62168c315e9b -> 0
+plans bind 3f08ab73-3899-48d0-99ee-62168c315e9b --digest lab-jcs-v1:plan:11bae7c8f750014c13d58fda01789d6bd98f52fe2959aa789f875a946fd4dde4 -> 0
+plans validate 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 -> 0
+plans approve 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 --digest lab-jcs-v1:plan:695da14d6be30be784c811be686ea3a9fff4075d5c2dbaa7f2f0afeb221d9336 --actor desktop-scenario -> 0
+apply 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 --split-group b8a6da88-4e05-4c0f-ab89-498be74e196f --accept-schema-change --apply -> 4
+apply 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 --split-group b8a6da88-4e05-4c0f-ab89-498be74e196f --accept-schema-change --apply -> 4
+resume before reconcile -> 4:  {"checkpoint_id":"1a76c79c-e977-4cba-9382-3720f6c7b95b","collection_writes_enabled":true,"digest":"lab-jcs-v1:plan:695da14d6be30be784c811be686ea3a9fff4075d5c2dbaa7f2f0afeb221d9336","mode":"apply","plan_id":"3f08ab73-3899-48d0-99ee-62168c315e9b","revision":6,"schema_version":2,"split":{"execution_id":"5073e0f0-08f1-461f-af4a-b7faab939959","grammar_group":"b8a6da88-4e05-4c0f-ab89-498be74e196f","issues":["unit 1695d175-8397-4358-b2b1-10da0b658173: SESSION_CHANGED: rerun with --rebind --apply after reviewing current evidence"],"next_command":"linguist-anki-bridge apply 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 --split-group b8a6da88-4e05-4c0f-ab89-498be74e196f --apply","plan_id":"3f08ab73-3899-48d0-99ee-62168c315e9b","revision":6,"source_snapshot":"401bf88a-bdaf-4941-9471-b90057d97f12","state":"partial","units":[{"attempts":["a736a927-7e56-48c8-bacf-bf63c5a41451"],"document_id":"1695d175-8397-4358-b2b1-10da0b658173","next_command":"linguist-anki-bridge recover reconcile a736a927-7e56-48c8-bacf-bf63c5a41451 --apply","note_id":null,"operation_id":"a736a927-7e56-48c8-bacf-bf63c5a41451","role":"child","state":"needs_recovery","status":"needs_recovery"},{"attempts":["fbe50202-c22c-4049-bbf9-ad44af0178bd"],"document_id":"91d5a907-042b-4075-8b21-010a00201371","next_command":null,"note_id":null,"operation_id":"fbe50202-c22c-4049-bbf9-ad44af0178bd","role":"anchor","state":null,"status":"not_started"}]}}
+recover inspect --pending -> 0
+recover reconcile a736a927-7e56-48c8-bacf-bf63c5a41451 --rebind --apply -> 0
+apply 3f08ab73-3899-48d0-99ee-62168c315e9b --revision 6 --split-group b8a6da88-4e05-4c0f-ab89-498be74e196f --accept-schema-change --apply -> 0
+
+ok
+test identity_and_preconditions_block_writes ... identity_preconditions
+scenario identity
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855392957 -> 4
+plans show 54c031e8-2624-43e9-a972-18702168b3c9 -> 0
+plans edit 54c031e8-2624-43e9-a972-18702168b3c9 --base-revision 1 --patch /tmp/<disposable>/sense.json --save-draft -> 4
+plans resolve-history 54c031e8-2624-43e9-a972-18702168b3c9 --item 760eafdf-a0f5-4cda-b969-9941b264ee9b --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 54c031e8-2624-43e9-a972-18702168b3c9 --digest lab-jcs-v1:plan:60884b475bd37038c76c67589cff49ac8808041279681f5994aadb994dadb370 -> 0
+plans validate 54c031e8-2624-43e9-a972-18702168b3c9 --revision 4 -> 0
+plans approve 54c031e8-2624-43e9-a972-18702168b3c9 --revision 4 --digest lab-jcs-v1:plan:61eb5b560c94143ee3c768c6e8795f228233261ebbfa470357293b4d759733ac --actor desktop-scenario -> 0
+apply 54c031e8-2624-43e9-a972-18702168b3c9 --revision 4 --accept-schema-change --apply -> 5
+source edited after approval: apply refused before any effect
+vocab add --expression 話す --meaning meaning --sense-key speak --target-language ja --tag release -> 0
+plans bind c4a0b93b-8147-4c87-b310-43282d5e4be2 --digest lab-jcs-v1:plan:6de938ae6d6c53f8b26a038014ba612e80a577b878605a2794c0591d8943bbf8 -> 0
+plans validate c4a0b93b-8147-4c87-b310-43282d5e4be2 --revision 2 -> 0
+plans approve c4a0b93b-8147-4c87-b310-43282d5e4be2 --revision 2 --digest lab-jcs-v1:plan:457ecc891948e845d07c40399b24b303b4520b821b97d2b93034bce01de9523c --actor desktop-scenario -> 0
+apply c4a0b93b-8147-4c87-b310-43282d5e4be2 --revision 2 --apply -> 2
+apply c4a0b93b-8147-4c87-b310-43282d5e4be2 --revision 2 --apply -> 0
+profile switch: refused; back on the bound profile the write commits
+vocab add --expression 聞く --meaning meaning --sense-key listen --target-language ja --tag release -> 0
+plans bind cc1e4be2-5201-4565-af53-a398cdfd1b85 --digest lab-jcs-v1:plan:07ca6abc38e335151d8a3758a13759488344b3f2b27227286d0bf6f44f80c798 -> 0
+plans validate cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 2 -> 0
+plans approve cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 2 --digest lab-jcs-v1:plan:f41dc7a5c3dc6a4d2f90059c1a25cb25329237f31cc6491509e2149df545338b --actor desktop-scenario -> 0
+apply cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 2 --apply -> 2
+plans show cc1e4be2-5201-4565-af53-a398cdfd1b85 -> 0
+plans bind cc1e4be2-5201-4565-af53-a398cdfd1b85 --digest lab-jcs-v1:plan:f41dc7a5c3dc6a4d2f90059c1a25cb25329237f31cc6491509e2149df545338b -> 0
+plans validate cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 3 -> 0
+plans approve cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 3 --digest lab-jcs-v1:plan:09fff680944dc18cac5d38bffda7f01c580a518e9857de7487f83ccf7ddb6ffc --actor desktop-scenario -> 0
+apply cc1e4be2-5201-4565-af53-a398cdfd1b85 --revision 3 --apply -> 0
+lost sidecar lineage: refused until bound and approved again
+
+ok
+test native_faults_recover_through_reconcile ... native_faults
+scenario native-faults
+models install japanese_vocab --apply -> 0
+vocab add --expression 遅い --meaning meaning --sense-key slow --target-language ja --tag release -> 0
+plans bind e513f5d1-4ae4-4d46-a751-52a31a72a0cd --digest lab-jcs-v1:plan:c0e25b090fb76e1362108eb463a2f57bce453e514eb9515f20bebea3675f9ac0 -> 0
+plans validate e513f5d1-4ae4-4d46-a751-52a31a72a0cd --revision 2 -> 0
+plans approve e513f5d1-4ae4-4d46-a751-52a31a72a0cd --revision 2 --digest lab-jcs-v1:plan:c91b0e97d33db7b345f7c6cf4d6129e706d258531932b24113e42ebda0317c47 --actor desktop-scenario -> 0
+apply e513f5d1-4ae4-4d46-a751-52a31a72a0cd --revision 2 --apply -> 4
+recover reconcile b98cd872-7da3-46c3-b08c-20f028bf88d1 --apply -> 0
+timeout: reconcile adopted the delayed verified effect
+vocab add --expression 壊れる --meaning meaning --sense-key crash --target-language ja --tag release -> 0
+plans bind b1e7cf4d-24c5-4455-a56c-26f3370f9887 --digest lab-jcs-v1:plan:ef2f9c9eeab4bfe8a09647fb0bfdbc051ced9d1a09fd5f3dfd6c0d0fcd87dc8a -> 0
+plans validate b1e7cf4d-24c5-4455-a56c-26f3370f9887 --revision 2 -> 0
+plans approve b1e7cf4d-24c5-4455-a56c-26f3370f9887 --revision 2 --digest lab-jcs-v1:plan:e89ca616015e29714c41efc09532aacec68aa0fcb31a0665a5f90710a70c9606 --actor desktop-scenario -> 0
+apply b1e7cf4d-24c5-4455-a56c-26f3370f9887 --revision 2 --apply -> 4
+recover reconcile b4ac0fed-70b3-4476-b967-ec356c95d7d5 --apply -> 6
+recover reconcile b4ac0fed-70b3-4476-b967-ec356c95d7d5 --rebind --apply -> 0
+crash after effect: rebind + reconcile adopted one note
+duplicate UUID: stored receipt returned, replay conflict refused
+vocab add --expression 満杯 --meaning meaning --sense-key full --target-language ja --tag release -> 0
+plans bind 01ee4d2c-8c67-4167-a615-6bdeda280400 --digest lab-jcs-v1:plan:78b0962b8734588be697707a485c0b0fe45c036f4774084b7ed71665e58c97a2 -> 0
+plans validate 01ee4d2c-8c67-4167-a615-6bdeda280400 --revision 2 -> 0
+plans approve 01ee4d2c-8c67-4167-a615-6bdeda280400 --revision 2 --digest lab-jcs-v1:plan:a377d5854501306656eae574d520cd051267dde9feaec5e1b5a5199b488843f1 --actor desktop-scenario -> 0
+apply 01ee4d2c-8c67-4167-a615-6bdeda280400 --revision 2 --apply -> 4
+recover reconcile 972fa433-f67c-4f8f-991b-178e2f16b603 --apply -> 0
+apply 01ee4d2c-8c67-4167-a615-6bdeda280400 --revision 2 --apply -> 0
+disk full: failed before write, then a new attempt committed
+vocab add --expression 変わる --meaning meaning --sense-key change --target-language ja --tag release -> 0
+plans bind 1ffe2c58-73dc-407b-92fd-17f9e216e58f --digest lab-jcs-v1:plan:ccc52ef62083f4da608cb4d755dc84869b8f2f205f6f76fe71f3e9995468d0d4 -> 0
+plans validate 1ffe2c58-73dc-407b-92fd-17f9e216e58f --revision 2 -> 0
+plans approve 1ffe2c58-73dc-407b-92fd-17f9e216e58f --revision 2 --digest lab-jcs-v1:plan:3fa85321300f92c0b63ad04fe98931c02fc96fcddac8f51333353d54ea92a7d7 --actor desktop-scenario -> 0
+apply 1ffe2c58-73dc-407b-92fd-17f9e216e58f --revision 2 --apply -> 4
+recover reconcile d53cc277-5cb4-473a-bd4c-35a844b902bd --apply -> 6
+recover reconcile d53cc277-5cb4-473a-bd4c-35a844b902bd --rebind --apply -> 0
+apply 1ffe2c58-73dc-407b-92fd-17f9e216e58f --revision 2 --apply -> 0
+session change: refused before write, rebind + reconcile, retry committed
+vocab add --expression 消す --meaning meaning --sense-key erase --target-language ja --tag release -> 0
+plans bind 284e951c-f508-4e11-9a34-e991047d8118 --digest lab-jcs-v1:plan:deca8bda51d53ea708824508fffb6c2bad86b7ba606e9ac33307ef3ea0c641ac -> 0
+plans validate 284e951c-f508-4e11-9a34-e991047d8118 --revision 2 -> 0
+plans approve 284e951c-f508-4e11-9a34-e991047d8118 --revision 2 --digest lab-jcs-v1:plan:9aab9eaf0a1d914f184bec6e49785c9d57a62187d1f0a65d9e329de99502459e --actor desktop-scenario -> 0
+apply 284e951c-f508-4e11-9a34-e991047d8118 --revision 2 --apply -> 4
+recover reconcile f35bb7b8-a5c1-4e45-a9de-3d4277c371b3 --rebind --apply -> 4
+apply 284e951c-f508-4e11-9a34-e991047d8118 --revision 2 --apply -> 2
+removed marker: absence unproven, stays in recovery, no second note
+
+ok
+test restore_crash_rebind ... restore_session_change_after_effect
+scenario restore_session_change_after_effect
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855562582 -> 4
+plans show 222633a2-8610-48c0-8274-693d6bff4071 --issues-only -> 0
+plans show 222633a2-8610-48c0-8274-693d6bff4071 -> 0
+plans edit 222633a2-8610-48c0-8274-693d6bff4071 --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history 222633a2-8610-48c0-8274-693d6bff4071 --item 4bb41941-1bac-4d5c-9f7a-7e1648a8385e --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 222633a2-8610-48c0-8274-693d6bff4071 --digest lab-jcs-v1:plan:f132a9d0287891355af50ff5e696f341776216fc06b435d82544c07d622a5099 -> 0
+plans validate 222633a2-8610-48c0-8274-693d6bff4071 --revision 4 -> 0
+plans approve 222633a2-8610-48c0-8274-693d6bff4071 --revision 4 --digest lab-jcs-v1:plan:6a4a0931c07a8ed97cf547ba3b3468ec44579fba1d9326af5d872391614bb8e0 --actor desktop-scenario -> 0
+apply 222633a2-8610-48c0-8274-693d6bff4071 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore 9bcfd564-1515-4ce8-b607-20c478516985 -> 0
+snapshots restore 9bcfd564-1515-4ce8-b607-20c478516985 --decision /tmp/<disposable>/decision-9bcfd564-1515-4ce8-b607-20c478516985.json --apply -> 4
+snapshots restore 9bcfd564-1515-4ce8-b607-20c478516985 --apply -> 6
+snapshots restore 9bcfd564-1515-4ce8-b607-20c478516985 --rebind --apply -> 0
+
+restore_session_change_before_running
+scenario restore_session_change_before_running
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855641508 -> 4
+plans show cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --issues-only -> 0
+plans show cb29f2ce-9eeb-45ae-894d-1f087ea8a127 -> 0
+plans edit cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --item 1ae0bbd1-c9d2-4996-a33b-c2a0b6cc4ca4 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --digest lab-jcs-v1:plan:d799e8bbdacaea03cbceea383620e0a8292c9ccf1058a77ff84d6d6821555588 -> 0
+plans validate cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --revision 4 -> 0
+plans approve cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --revision 4 --digest lab-jcs-v1:plan:a38fb28667dded7392e6644ac7e8758c047a04619ef768d1acd926cb3734010c --actor desktop-scenario -> 0
+apply cb29f2ce-9eeb-45ae-894d-1f087ea8a127 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 -> 0
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 --decision /tmp/<disposable>/decision-7d707ad8-6d4e-4884-8269-49a5bfc8e9a9.json --apply -> 4
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 --apply -> 6
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 --rebind --apply -> 4
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 -> 0
+snapshots restore 7d707ad8-6d4e-4884-8269-49a5bfc8e9a9 --decision /tmp/<disposable>/decision-7d707ad8-6d4e-4884-8269-49a5bfc8e9a9.json --apply -> 0
+
+ok
+test restore_session_change_finishes_or_closes_without_resending ... restore_session_change_after_effect
+scenario restore_session_change_after_effect
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855720857 -> 4
+plans show f2844546-ecd1-4ac2-9508-8c4de8d2107d --issues-only -> 0
+plans show f2844546-ecd1-4ac2-9508-8c4de8d2107d -> 0
+plans edit f2844546-ecd1-4ac2-9508-8c4de8d2107d --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history f2844546-ecd1-4ac2-9508-8c4de8d2107d --item 75921878-4952-4ab8-9204-abf5948ea8a9 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind f2844546-ecd1-4ac2-9508-8c4de8d2107d --digest lab-jcs-v1:plan:4bd2c128c19b414dc525c28c550d1c28206c51d1b9c3ee95b4be4b93d8ca3788 -> 0
+plans validate f2844546-ecd1-4ac2-9508-8c4de8d2107d --revision 4 -> 0
+plans approve f2844546-ecd1-4ac2-9508-8c4de8d2107d --revision 4 --digest lab-jcs-v1:plan:432464f0dbd55a49e4d2d921ec06de50c4d8bfe8caf781a26f6ab45f8cf86f90 --actor desktop-scenario -> 0
+apply f2844546-ecd1-4ac2-9508-8c4de8d2107d --revision 4 --accept-schema-change --apply -> 0
+snapshots restore 9e3adf9e-687f-4af5-93cd-62264429fb76 -> 0
+snapshots restore 9e3adf9e-687f-4af5-93cd-62264429fb76 --decision /tmp/<disposable>/decision-9e3adf9e-687f-4af5-93cd-62264429fb76.json --apply -> 4
+snapshots restore 9e3adf9e-687f-4af5-93cd-62264429fb76 --apply -> 6
+snapshots restore 9e3adf9e-687f-4af5-93cd-62264429fb76 --rebind --apply -> 0
+
+restore_session_change_before_running
+scenario restore_session_change_before_running
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855799382 -> 4
+plans show a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --issues-only -> 0
+plans show a11b24f4-e292-4fc8-92e6-0eb1790c9c10 -> 0
+plans edit a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --item adf44a8a-bb87-4d1f-a8bc-94c76b657a21 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --digest lab-jcs-v1:plan:5c5f60196e0eaddd1c321353d3f6c5ebb00016e3c24c1c8103995d12fcd71219 -> 0
+plans validate a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 -> 0
+plans approve a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 --digest lab-jcs-v1:plan:33874600741fa78f6e8615a80dc6a645e5f15f45eac52f56d767f4c837d7d904 --actor desktop-scenario -> 0
+apply a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --decision /tmp/<disposable>/decision-fe1ea4f0-11a9-441a-8c68-ba3e61420bce.json --apply -> 4
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --apply -> 6
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --rebind --apply -> 4
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --decision /tmp/<disposable>/decision-fe1ea4f0-11a9-441a-8c68-ba3e61420bce.json --apply -> 0
+
+ok
+test restore_undone_by_replacement_can_be_restored_again ... restore_undone_by_replacement_can_be_restored_again
+scenario restore_undone_by_replacement_can_be_restored_again
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855879157 -> 4
+plans show 0febea73-f082-4caa-a711-bf61851060c2 --issues-only -> 0
+plans show 0febea73-f082-4caa-a711-bf61851060c2 -> 0
+plans edit 0febea73-f082-4caa-a711-bf61851060c2 --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history 0febea73-f082-4caa-a711-bf61851060c2 --item c17b18ea-5ed5-43e4-849b-23230f016167 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 0febea73-f082-4caa-a711-bf61851060c2 --digest lab-jcs-v1:plan:7e3e4069c1383b22d47585007027fcab9b8363d3cf1ab82a0d93e488a8780157 -> 0
+plans validate 0febea73-f082-4caa-a711-bf61851060c2 --revision 4 -> 0
+plans approve 0febea73-f082-4caa-a711-bf61851060c2 --revision 4 --digest lab-jcs-v1:plan:8a7e55ced9533a097e3ac55e2cd29e18896c244234d134db0ecebee679722cf8 --actor desktop-scenario -> 0
+apply 0febea73-f082-4caa-a711-bf61851060c2 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore 1a3c706c-3b93-489a-9226-06008abbca37 -> 0
+snapshots restore 1a3c706c-3b93-489a-9226-06008abbca37 --decision /tmp/<disposable>/decision-1a3c706c-3b93-489a-9226-06008abbca37.json --apply -> 0
+snapshots restore 1a3c706c-3b93-489a-9226-06008abbca37 -> 0
+snapshots restore 1a3c706c-3b93-489a-9226-06008abbca37 --decision /tmp/<disposable>/decision-1a3c706c-3b93-489a-9226-06008abbca37.json --apply -> 0
+
+ok
+test retag_crash_rebind_preserves_card_ids_and_history ... retag_crash_rebind
+scenario retag_crash_rebind
+models install japanese_vocab --apply -> 0
+vocab add --expression 戻る --meaning meaning --sense-key return --target-language ja --tag release -> 0
+plans bind c25906a2-5278-4c43-b6f8-eea7d711e494 --digest lab-jcs-v1:plan:bd49ab395d7a3a3c97c9b75a6b253e6b036405f7ce7959bbb8e5c3631afdc0bc -> 0
+plans validate c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 -> 0
+plans approve c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 --digest lab-jcs-v1:plan:8a7ac678625166ce4a95c411198bd03784fd88d3fd8125dffc8c0bfb8642366e --actor desktop-scenario -> 0
+apply c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 2 --apply -> 0
+plans bind c25906a2-5278-4c43-b6f8-eea7d711e494 --digest lab-jcs-v1:plan:8ca28369df62be52ad87a959366d7f2b8b313456d61c7334069b2b52ac8b1053 -> 0
+plans validate c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 3 -> 0
+plans approve c25906a2-5278-4c43-b6f8-eea7d711e494 --revision 3 --digest lab-jcs-v1:plan:8ca28369df62be52ad87a959366d7f2b8b313456d61c7334069b2b52ac8b1053 --actor desktop-scenario -> 0
+notes retag 1798855981886 --apply -> 4
+recover inspect --pending -> 0
+recover reconcile fb93faea-0733-4eaa-b804-d9a768019070 --apply -> 6
+recover reconcile fb93faea-0733-4eaa-b804-d9a768019070 --rebind --apply -> 0
+
+ok
+test vocab_add_apply_study_restore ... vocab_add
+scenario vocab-add
+models install japanese_vocab --apply -> 0
+backup create --scope collection --apply -> 0
+vocab add --expression 食べる --meaning to eat --sense-key eat --target-language ja --tag release -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 1 -> 4
+plans bind f10a74e1-1769-4750-a9da-46f326c6f47f --digest lab-jcs-v1:plan:2a8279be62f8b1821cef3a0b0068ee865b2d38daeb14c2597c463317041745f5 -> 0
+plans validate f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 -> 0
+plans approve f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --digest lab-jcs-v1:plan:48b1afd3639a1125ee62f48196e1e1bf4ebd4222ced6669d0ae922b14b29a475 --actor desktop-scenario -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --apply -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --apply -> 2
+snapshots restore 2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a -> 0
+snapshots restore 2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a --decision /tmp/<disposable>/decision-2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a.json --apply -> 2
+vocab add --expression 飲む --meaning to drink --sense-key drink --target-language ja --tag release -> 0
+plans bind 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --digest lab-jcs-v1:plan:f3c5cdf6945803d2276dda5bc4fe77608bf5acf9568652bafb5af2fdf7b1b2b6 -> 0
+plans validate 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 -> 0
+plans approve 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 --digest lab-jcs-v1:plan:08527bbcd7b23c29afba21d641e549ef3ee568e43a7f7e97d0cc725d811dc1ec --actor desktop-scenario -> 0
+apply 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 --apply -> 0
+snapshots restore 693c5c6a-7a87-4240-95bc-a6bc9c8fcbff -> 0
+snapshots restore 693c5c6a-7a87-4240-95bc-a6bc9c8fcbff --decision /tmp/<disposable>/decision-693c5c6a-7a87-4240-95bc-a6bc9c8fcbff.json --apply -> 0
+
+ok
+test vocab_revamp_home_deck_edit_conflict_restore ... vocab_revamp_home_deck
+scenario vocab_revamp_home_deck
+models install english_vocab --apply -> 0
+vocab revamp --note-id 1798856096032 -> 4
+plans show 513f084c-6725-4d68-857d-ab0dc72e1687 --issues-only -> 0
+plans show 513f084c-6725-4d68-857d-ab0dc72e1687 -> 0
+plans edit 513f084c-6725-4d68-857d-ab0dc72e1687 --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history 513f084c-6725-4d68-857d-ab0dc72e1687 --item 907b6c16-e3ba-48e8-8660-2b6f934b3152 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind 513f084c-6725-4d68-857d-ab0dc72e1687 --digest lab-jcs-v1:plan:e34fd2ab94d3f9171bb7768c0e84bb9c45739687d2207be761c6733cbf31b6c1 -> 0
+plans validate 513f084c-6725-4d68-857d-ab0dc72e1687 --revision 4 -> 0
+plans approve 513f084c-6725-4d68-857d-ab0dc72e1687 --revision 4 --digest lab-jcs-v1:plan:2841e06df084f3dc40e7001cf5418d8c5b063bfe28ca240601079a352065d580 --actor desktop-scenario -> 0
+apply 513f084c-6725-4d68-857d-ab0dc72e1687 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore d39304b0-f0f8-411e-ac79-7b5f1b8867c3 -> 0
+snapshots restore d39304b0-f0f8-411e-ac79-7b5f1b8867c3 --decision /tmp/<disposable>/decision-d39304b0-f0f8-411e-ac79-7b5f1b8867c3.json --apply -> 5
+restore without a field decision refused: Meaning
+snapshots restore d39304b0-f0f8-411e-ac79-7b5f1b8867c3 -> 0
+snapshots restore d39304b0-f0f8-411e-ac79-7b5f1b8867c3 --decision /tmp/<disposable>/decision-d39304b0-f0f8-411e-ac79-7b5f1b8867c3.json --apply -> 0
+
+ok
+test vocab_revamp_migrate_study_restore ... vocab_revamp
+scenario vocab_revamp
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798856133881 -> 4
+plans show bb484086-10b9-46e4-9139-2e79e82d3ebf --issues-only -> 0
+plans show bb484086-10b9-46e4-9139-2e79e82d3ebf -> 0
+plans edit bb484086-10b9-46e4-9139-2e79e82d3ebf --base-revision 1 --patch /tmp/<disposable>/review.patch.json --save-draft -> 4
+plans resolve-history bb484086-10b9-46e4-9139-2e79e82d3ebf --item 6d0966bf-d4c8-4c96-8201-47eb25284ba7 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind bb484086-10b9-46e4-9139-2e79e82d3ebf --digest lab-jcs-v1:plan:6890fba8f996b0e9699dcdf95d90023241725f0cfd7089029142b33506337eaa -> 0
+plans validate bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 -> 0
+plans approve bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 --digest lab-jcs-v1:plan:4e2b96adbeb52dadb82bd5beffdb0ae6baac10e6df561b9d165a6b6cd228c310 --actor desktop-scenario -> 0
+apply bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 --accept-schema-change --apply -> 0
+snapshots restore fa432fd8-d225-413b-9b9d-8b848f579f66 -> 0
+snapshots restore fa432fd8-d225-413b-9b9d-8b848f579f66 --decision /tmp/<disposable>/decision-fa432fd8-d225-413b-9b9d-8b848f579f66.json --apply -> 0
+
+ok
+test vocab_split_apply_study_rollback ... vocab_split
+scenario vocab_split
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798856171057 -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans split-vocab d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --template decb99bf-77ea-4a9d-9f19-ead2ddbb5add -> 0
+plans split-vocab d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --request /tmp/<disposable>/vocab-split.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 -> 0
+plans edit d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --base-revision 2 --patch /tmp/<disposable>/units.patch.json --save-draft -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve-history d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --item decb99bf-77ea-4a9d-9f19-ead2ddbb5add --map 0=comprehension --actor desktop-scenario -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 SOURCE_HTML_TEXT_REVIEW:expression --decision /tmp/<disposable>/decision-2843e50a-b8a6-44eb-916e-27202e5c646a.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 SOURCE_HTML_TEXT_REVIEW:pronunciation --decision /tmp/<disposable>/decision-60a46442-bbaf-4478-b178-1e676cb5cdf1.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-9c3ebe2b-0e2f-47f7-93d9-83e76a867ae1.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 SOURCE_HTML_TEXT_REVIEW:expression --decision /tmp/<disposable>/decision-312b5756-af90-4f65-8fee-ab0440625f59.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 SOURCE_HTML_TEXT_REVIEW:pronunciation --decision /tmp/<disposable>/decision-7ffd43b5-0b8e-4246-9da0-c566b8ce2613.json -> 4
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans resolve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 GRAMMAR_SPLIT_NATIVE_REVIEW:document --decision /tmp/<disposable>/decision-229c877e-f1ec-45aa-b8c7-93ccde2c9921.json -> 0
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --issues-only -> 0
+plans show d96e4207-1416-4ee5-b94a-1e0110fcdfb2 -> 0
+plans bind d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --digest lab-jcs-v1:plan:ed1892067138f9e0c9a96212d07c28e52cfc7e2f0b917ea91c936c6a2bbb8775 -> 0
+plans validate d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --revision 11 -> 0
+plans approve d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --revision 11 --digest lab-jcs-v1:plan:4e6f61b3c9a22298f083f2c701f4a9a546e437c9cd83bfe2d757404ba8e28b2d --actor desktop-scenario -> 0
+apply d96e4207-1416-4ee5-b94a-1e0110fcdfb2 --revision 11 --split-group 11484c63-de58-4b20-8a5e-130123557d52 --accept-schema-change --apply -> 0
+jobs rollback 03656c10-5522-4fae-8a06-8fba87194b07 --accept-schema-change --delete-unstudied-created --apply -> 0
+rollback -> {"checkpoint_id":"96bd71d6-9edd-462c-8684-02d0bf6d81e4","collection_writes_enabled":true,"group_id":"03656c10-5522-4fae-8a06-8fba87194b07","items":[{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[],"evidence_digest":"c39387a47b7ceb1cbf5e22ab7a4f50fa8714f28b15a1217b65f1f2eef48903a6","history_digest":"a02ac2f74c84ca1f9bfd400c70dfeb71ae6a0a6de72124a340a96da92fcf01da","kept_card_ids":[1798856171057],"lineage_id":"9c597975-866e-4d99-8cbe-bde4aaa4dd68","note_id":1798856171057,"observed_state_digest":"4ee3f3d4d54dfb6d2322159cea620bb7e573731243fbd4f555d641099409f65f","removed_card_ids":[],"restore_operation":"cbf18361-2112-4347-86f9-9c49ccad0d6d","restored_media":[],"schema_version":1,"session_epoch":"e45def5d-7edc-4e36-8367-2fcb8c8e5def","target_operation":"a91afe81-02f6-4324-b621-c16bcf90609d","target_snapshot":"52d8e60f-2fea-4c7b-b84b-d758e021bdca"},"restore_operation":"cbf18361-2112-4347-86f9-9c49ccad0d6d","resumed":false,"snapshot_id":"52d8e60f-2fea-4c7b-b84b-d758e021bdca","state":"committed","target_operation":"a91afe81-02f6-4324-b621-c16bcf90609d","target_state":"restored"}},{"restore":{"issues":[],"kept_created_notes":[],"next_command":null,"receipt":{"deleted_note_ids":[1798856174758],"evidence_digest":"1a89113a1d4688b6bc1a642524dcbb95729521f20aaf8db73485339d57f3b20f","history_digest":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","kept_card_ids":[],"lineage_id":"9c597975-866e-4d99-8cbe-bde4aaa4dd68","note_id":null,"observed_state_digest":"66f6e742227a28b803e2e4f22203e75cb883da8fedc4b6dbb75a5cf22ebb7795","removed_card_ids":[],"restore_operation":"216f7178-9a4d-4302-ad42-6087f91fece8","restored_media":[],"schema_version":1,"session_epoch":"e45def5d-7edc-4e36-8367-2fcb8c8e5def","target_operation":"29e6123d-93d7-4924-acc6-bb0890a39dab","target_snapshot":"f0ce1fcb-7056-4cc1-9527-4691aedb1cdd"},"restore_operation":"216f7178-9a4d-4302-ad42-6087f91fece8","resumed":false,"snapshot_id":"f0ce1fcb-7056-4cc1-9527-4691aedb1cdd","state":"committed","target_operation":"29e6123d-93d7-4924-acc6-bb0890a39dab","target_state":"restored"}}],"mode":"rollback","schema_version":2}
+
+ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1610.67s
+
+
+--- stderr ---
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/desktop_scenarios.rs (target/debug/build/linguist-cli/8394fa9eba35613f/out/desktop_scenarios-8394fa9eba35613f)

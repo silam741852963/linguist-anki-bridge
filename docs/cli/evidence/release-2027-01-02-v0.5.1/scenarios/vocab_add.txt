@@ -1,0 +1,20 @@
+vocab_add
+scenario vocab-add
+models install japanese_vocab --apply -> 0
+backup create --scope collection --apply -> 0
+vocab add --expression 食べる --meaning to eat --sense-key eat --target-language ja --tag release -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 1 -> 4
+plans bind f10a74e1-1769-4750-a9da-46f326c6f47f --digest lab-jcs-v1:plan:2a8279be62f8b1821cef3a0b0068ee865b2d38daeb14c2597c463317041745f5 -> 0
+plans validate f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 -> 0
+plans approve f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --digest lab-jcs-v1:plan:48b1afd3639a1125ee62f48196e1e1bf4ebd4222ced6669d0ae922b14b29a475 --actor desktop-scenario -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --apply -> 0
+apply f10a74e1-1769-4750-a9da-46f326c6f47f --revision 2 --apply -> 2
+snapshots restore 2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a -> 0
+snapshots restore 2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a --decision /tmp/lab-desk-29a0126e/decision-2b9f3bd0-0841-4f86-8cec-9fdc2876cd3a.json --apply -> 2
+vocab add --expression 飲む --meaning to drink --sense-key drink --target-language ja --tag release -> 0
+plans bind 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --digest lab-jcs-v1:plan:f3c5cdf6945803d2276dda5bc4fe77608bf5acf9568652bafb5af2fdf7b1b2b6 -> 0
+plans validate 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 -> 0
+plans approve 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 --digest lab-jcs-v1:plan:08527bbcd7b23c29afba21d641e549ef3ee568e43a7f7e97d0cc725d811dc1ec --actor desktop-scenario -> 0
+apply 3e17b7c0-3016-4ae4-a7e7-c39f4f64f84e --revision 2 --apply -> 0
+snapshots restore 693c5c6a-7a87-4240-95bc-a6bc9c8fcbff -> 0
+snapshots restore 693c5c6a-7a87-4240-95bc-a6bc9c8fcbff --decision /tmp/lab-desk-29a0126e/decision-693c5c6a-7a87-4240-95bc-a6bc9c8fcbff.json --apply -> 0

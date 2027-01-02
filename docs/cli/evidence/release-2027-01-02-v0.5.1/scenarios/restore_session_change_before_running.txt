@@ -1,0 +1,18 @@
+restore_session_change_before_running
+scenario restore_session_change_before_running
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798855799382 -> 4
+plans show a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --issues-only -> 0
+plans show a11b24f4-e292-4fc8-92e6-0eb1790c9c10 -> 0
+plans edit a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --base-revision 1 --patch /tmp/lab-desk-3ec809b6/review.patch.json --save-draft -> 4
+plans resolve-history a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --item adf44a8a-bb87-4d1f-a8bc-94c76b657a21 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --digest lab-jcs-v1:plan:5c5f60196e0eaddd1c321353d3f6c5ebb00016e3c24c1c8103995d12fcd71219 -> 0
+plans validate a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 -> 0
+plans approve a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 --digest lab-jcs-v1:plan:33874600741fa78f6e8615a80dc6a645e5f15f45eac52f56d767f4c837d7d904 --actor desktop-scenario -> 0
+apply a11b24f4-e292-4fc8-92e6-0eb1790c9c10 --revision 4 --accept-schema-change --apply -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --decision /tmp/lab-desk-3ec809b6/decision-fe1ea4f0-11a9-441a-8c68-ba3e61420bce.json --apply -> 4
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --apply -> 6
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --rebind --apply -> 4
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce -> 0
+snapshots restore fe1ea4f0-11a9-441a-8c68-ba3e61420bce --decision /tmp/lab-desk-3ec809b6/decision-fe1ea4f0-11a9-441a-8c68-ba3e61420bce.json --apply -> 0

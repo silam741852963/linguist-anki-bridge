@@ -1,0 +1,14 @@
+vocab_revamp
+scenario vocab_revamp
+models install japanese_vocab --apply -> 0
+vocab revamp --note-id 1798856133881 -> 4
+plans show bb484086-10b9-46e4-9139-2e79e82d3ebf --issues-only -> 0
+plans show bb484086-10b9-46e4-9139-2e79e82d3ebf -> 0
+plans edit bb484086-10b9-46e4-9139-2e79e82d3ebf --base-revision 1 --patch /tmp/lab-desk-12f67b9c/review.patch.json --save-draft -> 4
+plans resolve-history bb484086-10b9-46e4-9139-2e79e82d3ebf --item 6d0966bf-d4c8-4c96-8201-47eb25284ba7 --map 0=comprehension --actor desktop-scenario -> 0
+plans bind bb484086-10b9-46e4-9139-2e79e82d3ebf --digest lab-jcs-v1:plan:6890fba8f996b0e9699dcdf95d90023241725f0cfd7089029142b33506337eaa -> 0
+plans validate bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 -> 0
+plans approve bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 --digest lab-jcs-v1:plan:4e2b96adbeb52dadb82bd5beffdb0ae6baac10e6df561b9d165a6b6cd228c310 --actor desktop-scenario -> 0
+apply bb484086-10b9-46e4-9139-2e79e82d3ebf --revision 4 --accept-schema-change --apply -> 0
+snapshots restore fa432fd8-d225-413b-9b9d-8b848f579f66 -> 0
+snapshots restore fa432fd8-d225-413b-9b9d-8b848f579f66 --decision /tmp/lab-desk-12f67b9c/decision-fa432fd8-d225-413b-9b9d-8b848f579f66.json --apply -> 0

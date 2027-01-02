@@ -1,0 +1,70 @@
+$ cargo test --locked -p linguist-config --test coverage --test presets --test config --test setting_proofs
+exit 0
+
+
+running 17 tests
+test config_init_is_private_atomic_and_never_replaces ... ok
+test path_expansion_is_explicit_and_never_shell_evaluated ... ok
+test xdg_explicit_and_environment_path_precedence ... ok
+test url_templates_accept_only_declared_path_or_query_placeholders ... ok
+test rejects_unknown_duplicate_coercion_and_illegal_scope ... ok
+test cross_field_settings_and_env_errors_are_not_ignored ... ok
+test only_section_key_environment_names_are_overrides ... ok
+test a_nondefault_profile_override_changes_the_effective_temperature_with_profile_provenance ... ok
+test endpoint_policy_rejects_credentials_remote_and_offline_opt_in ... ok
+test describe_rule_metadata_and_nearby_keys_track_the_resolver ... ok
+test a_nondefault_default_profile_applies_its_overrides_without_an_explicit_profile ... ok
+test purpose_presets_inherit_but_explicit_base_wins ... ok
+test execution_settings_change_only_execution_fingerprint ... ok
+test selected_providers_require_their_declared_settings ... ok
+test every_registry_default_validates_and_example_resolves ... ok
+test custom_template_hosts_require_explicit_network_permission ... ok
+test all_override_layers_follow_precedence ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 11 tests
+test checked_in_coverage_document_is_current ... ok
+test every_registry_entry_has_exactly_one_coverage_row ... ok
+test a_nondefault_output_language_is_refused_because_only_english_exists ... ok
+test a_nondefault_audio_endpoint_is_reported_as_an_unavailable_feature ... ok
+test a_nondefault_audio_api_key_env_is_reported_as_an_unavailable_feature ... ok
+test a_nondefault_vision_accept_confidence_is_reported_as_an_unavailable_feature ... ok
+test unavailable_values_and_dormant_settings_are_reported ... ok
+test every_consumer_site_names_its_setting ... ok
+test a_nondefault_vision_model_is_reported_as_an_unavailable_feature ... ok
+test purpose_ocr_mapping_replaces_ocr_languages_but_explicit_overrides_win ... ok
+test defaults_never_need_an_unavailable_feature ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 3 tests
+test builtin_purposes_are_the_four_final_presets ... ok
+test explicit_user_values_override_presets ... ok
+test each_purpose_resolves_to_its_final_values ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 2 tests
+test every_setting_is_proven_or_listed_as_unproven_with_a_reason ... ok
+test every_named_proof_test_exists ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+--- stderr ---
+   Compiling rkyv v0.8.18
+   Compiling lindera-dictionary v6.2.0
+   Compiling lindera-ipadic v6.2.0
+   Compiling lindera v6.2.0
+   Compiling linguist-text v0.5.1 (<repo>/crates/linguist-text)
+   Compiling linguist-core v0.5.1 (<repo>/crates/linguist-core)
+   Compiling linguist-config v0.5.1 (<repo>/crates/linguist-config)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.01s
+     Running tests/config.rs (target/debug/build/linguist-config/ff62f021598a858a/out/config-ff62f021598a858a)
+     Running tests/coverage.rs (target/debug/build/linguist-config/b28f65510b6c61ee/out/coverage-b28f65510b6c61ee)
+     Running tests/presets.rs (target/debug/build/linguist-config/e7cca07542673398/out/presets-e7cca07542673398)
+     Running tests/setting_proofs.rs (target/debug/build/linguist-config/10a2c270324a0776/out/setting_proofs-10a2c270324a0776)

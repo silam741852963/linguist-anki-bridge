@@ -1,0 +1,6 @@
+$ python3 scripts/release-build.py --verify-reproducible --clean
+exit 0
+
+{"archive": "<repo>/dist/release/linguist-anki-bridge-0.5.1-x86_64-unknown-linux-gnu.tar.gz", "manifest": "<repo>/dist/release/build-manifest.json", "binary_sha256": "f3eee6f0955cf3d1f51facb918e056bbc1e1517a4cf199d9112588dec1c734f6", "reproducible": true}
+
+--- stderr ---
